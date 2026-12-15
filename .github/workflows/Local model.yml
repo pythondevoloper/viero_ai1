@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 1          # 429 xatosini oldini oladi
+      max-parallel: 3          # Barcha 3 tier parallel ishlaydi
       matrix:
         tier: [ultra, max, standart]
     steps:
@@ -72,6 +72,13 @@ jobs:
           set -uo pipefail
           URL=""
 
+          # Parallel joblar bir vaqtda urilmasligi uchun kichik stagger
+          case "${{ matrix.tier }}" in
+            ultra)    sleep 0 ;;
+            max)      sleep 5 ;;
+            standart) sleep 10 ;;
+          esac
+
           # --- 1-usul: Cloudflare Named Tunnel (token bo'lsa, 429 bo'lmaydi) ---
           if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
             echo "Named Tunnel ishlatilmoqda..."
@@ -95,7 +102,7 @@ jobs:
             done
           fi
 
-          # --- 3-usul: Cloudflare quick tunnel (retry + 429 aniqlash) ---
+          # --- 3-usul: Cloudflare quick tunnel (fallback + random kutish) ---
           if [ -z "$URL" ]; then
             echo "Cloudflare quick tunnel (fallback)..."
             curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
@@ -115,12 +122,12 @@ jobs:
                 sleep 2
               done
               [ -n "$URL" ] && break
-              sleep $((attempt * 10))
+              sleep $(( attempt * 10 + RANDOM % 15 ))
             done
           fi
 
           if [ -z "$URL" ]; then
-            echo "XATO: Tunnel URL olinmadi (Cloudflare 429 limiti)."
+            echo "XATO: Tunnel URL olinmadi."
             cat tunnel.log || true
             exit 1
           fi
@@ -139,29 +146,54 @@ jobs:
           TIER: ${{ matrix.tier }}
         run: |
           python - <<'PY'
-          import base64, json, os, urllib.request
+          import base64, json, os, time, urllib.request, urllib.error
+
           owner = "pythondevoloper"
           repo  = "viero_ai1"
-          path  = "current_url.txt"
           token = os.environ["GH_TOKEN"]
           url   = os.environ["TUNNEL_URL"]
           tier  = os.environ["TIER"]
-          content = f"{tier}:{url}\n"
-          api = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}"
           headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github+json"}
-          sha = None
-          try:
-              req = urllib.request.Request(api, headers=headers)
-              with urllib.request.urlopen(req) as r:
-                  sha = json.load(r).get("sha")
-          except Exception:
-              pass
-          body = {"message": f"update url ({tier})", "content": base64.b64encode(content.encode()).decode()}
-          if sha:
-              body["sha"] = sha
-          req = urllib.request.Request(api, data=json.dumps(body).encode(), headers=headers, method="PUT")
-          urllib.request.urlopen(req)
-          print("current_url.txt yangilandi:", content.strip())
+
+          def put_file(path, content):
+              api = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}"
+              sha = None
+              try:
+                  req = urllib.request.Request(api, headers=headers)
+                  with urllib.request.urlopen(req) as r:
+                      sha = json.load(r).get("sha")
+              except urllib.error.HTTPError as e:
+                  if e.code != 404:
+                      print(f"GET {path} xato: {e.code}")
+              except Exception:
+                  pass
+
+              body = {
+                  "message": f"update {path} ({tier})",
+                  "content": base64.b64encode(content.encode()).decode(),
+              }
+              if sha:
+                  body["sha"] = sha
+              req = urllib.request.Request(
+                  api, data=json.dumps(body).encode(), headers=headers, method="PUT"
+              )
+              urllib.request.urlopen(req)
+
+          # 1) Har bir tier uchun alohida fayl (konfliktsiz)
+          put_file(f"url_{tier}.txt", f"{tier}:{url}\n")
+
+          # 2) Umumiy current_url.txt (parallel yozuvda 409/422 bo'lsa retry)
+          for attempt in range(5):
+              try:
+                  put_file("current_url.txt", f"{tier}:{url}\n")
+                  print("current_url.txt yangilandi:", tier, url)
+                  break
+              except urllib.error.HTTPError as e:
+                  if e.code in (409, 422):
+                      print(f"SHA konflikti ({e.code}), qayta urinish {attempt+1}/5...")
+                      time.sleep(2 + attempt * 2)
+                      continue
+                  raise
           PY
 
       - name: Keep alive
