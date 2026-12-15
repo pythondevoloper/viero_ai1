@@ -1,74 +1,62 @@
-"""
-GitHub Actions'dagi Ollama serveriga ulanish uchun klient.
-- current_url.txt ni GitHub'dan o'qiydi
-- har 5 soat 10 daqiqada manzilni yangilaydi
-- model javob bermasa, manzilni darhol qayta o'qib, yana urinadi
-Faqat standart kutubxona kerak (pip o'rnatish shart emas).
-"""
-import json
 import os
 import time
-import urllib.request
+import httpx
 
-# ---- SOZLAMALAR ----
 OWNER = "pythondevoloper"
-REPO = "viero_ai"
+REPO = "viero_ai1"                      # TUZATILDI
 BRANCH = "main"
-MODEL = "qwen2.5-coder:7b"
-REFRESH_SECONDS = 5 * 3600 + 10 * 60      # 5 soat 10 daqiqa
-GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN")  # faqat private repo uchun kerak
-# --------------------
+CURRENT_URL_FILE = "current_url.txt"
+REFRESH_SECONDS = 5 * 3600 + 15 * 60    # TUZATILDI: 5 soat 15 daqiqa
+
+_url_cache = {"url": None, "ts": 0.0}
 
 
-class ModelClient:
-    def __init__(self):
-        self.url = None
-        self.fetched_at = 0.0
+def _raw_url() -> str:
+    return f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}/{CURRENT_URL_FILE}"
 
-    def refresh_url(self):
-        """current_url.txt dan yangi manzilni o'qiydi."""
-        api = (f"https://api.github.com/repos/{OWNER}/{REPO}"
-               f"/contents/current_url.txt?ref={BRANCH}")
-        headers = {"Accept": "application/vnd.github.raw"}
-        if GITHUB_TOKEN:
-            headers["Authorization"] = f"Bearer {GITHUB_TOKEN}"
-        req = urllib.request.Request(api, headers=headers)
-        with urllib.request.urlopen(req, timeout=20) as r:
-            self.url = r.read().decode().strip().rstrip("/")
-        self.fetched_at = time.time()
-        print("Yangi manzil:", self.url)
 
-    def _ensure_url(self):
-        if not self.url or time.time() - self.fetched_at > REFRESH_SECONDS:
-            self.refresh_url()
+def fetch_model_url(force: bool = False) -> str:
+    now = time.time()
+    if not force and _url_cache["url"] and (now - _url_cache["ts"] < REFRESH_SECONDS):
+        return _url_cache["url"]
 
-    def _post(self, prompt):
-        req = urllib.request.Request(
-            f"{self.url}/api/generate",
-            data=json.dumps({"model": MODEL, "prompt": prompt, "stream": False}).encode(),
-            headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=300) as r:
-            return json.load(r)["response"]
+    try:
+        r = httpx.get(_raw_url(), timeout=15.0)
+        r.raise_for_status()
+        text = r.text.strip().splitlines()[0].strip()
+        # Format: "ultra:https://..." yoki faqat "https://..."
+        url = text.split(":", 1)[1].strip() if "http" in text and text.index("http") > 0 else text
+        if not url.startswith("http"):
+            raise ValueError(f"Noto'g'ri URL formati: {text!r}")
+        _url_cache.update({"url": url, "ts": now})
+        return url
+    except Exception as e:
+        if _url_cache["url"]:
+            print(f"[viero_llm_client] URL yangilab bo'lmadi ({e}), cache ishlatiladi.")
+            return _url_cache["url"]
+        raise RuntimeError(f"Model URL olinmadi ({_raw_url()}): {e}") from e
 
-    def ask(self, prompt, retries=5, wait=60):
-        """Javob qaytaradi. Xato bo'lsa, manzilni qayta o'qib urinadi."""
-        last_err = None
-        for attempt in range(retries):
-            try:
-                self._ensure_url()
-                return self._post(prompt)
-            except Exception as e:
-                last_err = e
-                print(f"Xato ({attempt + 1}/{retries}): {e}")
-                try:
-                    self.refresh_url()   # model javob bermadi -> manzilni yangila
-                except Exception as e2:
-                    print("Manzilni o'qib bo'lmadi:", e2)
-                time.sleep(wait)         # yangi run ko'tarilishini kutish
-        raise RuntimeError(f"Model javob bermadi: {last_err}")
+
+def ask_model(prompt: str, system: str | None = None, timeout: float = 60.0) -> str:
+    base = fetch_model_url().rstrip("/")
+    payload = {
+        "model": "viero",
+        "prompt": prompt,
+        "system": system or "",
+        "stream": False,
+    }
+    for attempt in range(2):
+        try:
+            r = httpx.post(f"{base}/api/generate", json=payload, timeout=timeout)
+            r.raise_for_status()
+            return r.json().get("response", "")
+        except Exception:
+            if attempt == 0:
+                base = fetch_model_url(force=True).rstrip("/")
+                continue
+            raise
 
 
 if __name__ == "__main__":
-    client = ModelClient()
-    print(client.ask("Salom! O'zingni qisqa tanishtir."))
+    print("Model URL:", fetch_model_url(force=True))
+    print(ask_model("Salom, Viero!"))
