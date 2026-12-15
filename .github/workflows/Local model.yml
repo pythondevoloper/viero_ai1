@@ -18,12 +18,15 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 3          # Barcha 3 tier parallel ishlaydi
+      max-parallel: 3
       matrix:
         tier: [ultra, max, standart]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -72,14 +75,12 @@ jobs:
           set -uo pipefail
           URL=""
 
-          # Parallel joblar bir vaqtda urilmasligi uchun kichik stagger
           case "${{ matrix.tier }}" in
             ultra)    sleep 0 ;;
             max)      sleep 5 ;;
             standart) sleep 10 ;;
           esac
 
-          # --- 1-usul: Cloudflare Named Tunnel (token bo'lsa, 429 bo'lmaydi) ---
           if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
             echo "Named Tunnel ishlatilmoqda..."
             curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
@@ -88,7 +89,6 @@ jobs:
             URL="${CLOUDFLARE_PUBLIC_URL:-}"
           fi
 
-          # --- 2-usul: localhost.run (anonim, 429 bermaydi) ---
           if [ -z "$URL" ]; then
             echo "localhost.run orqali tunnel ochilmoqda..."
             rm -f tunnel.log
@@ -102,7 +102,6 @@ jobs:
             done
           fi
 
-          # --- 3-usul: Cloudflare quick tunnel (fallback + random kutish) ---
           if [ -z "$URL" ]; then
             echo "Cloudflare quick tunnel (fallback)..."
             curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
@@ -141,60 +140,40 @@ jobs:
       - name: Publish current_url.txt
         if: steps.tunnel.outputs.url != ''
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
           TUNNEL_URL: ${{ steps.tunnel.outputs.url }}
           TIER: ${{ matrix.tier }}
         run: |
-          python - <<'PY'
-          import base64, json, os, time, urllib.request, urllib.error
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          owner = "pythondevoloper"
-          repo  = "viero_ai1"
-          token = os.environ["GH_TOKEN"]
-          url   = os.environ["TUNNEL_URL"]
-          tier  = os.environ["TIER"]
-          headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github+json"}
+          for attempt in $(seq 1 10); do
+            echo "=== Publish urinishi: $attempt ==="
+            git fetch origin main
+            git checkout -B main origin/main
 
-          def put_file(path, content):
-              api = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}"
-              sha = None
-              try:
-                  req = urllib.request.Request(api, headers=headers)
-                  with urllib.request.urlopen(req) as r:
-                      sha = json.load(r).get("sha")
-              except urllib.error.HTTPError as e:
-                  if e.code != 404:
-                      print(f"GET {path} xato: {e.code}")
-              except Exception:
-                  pass
+            printf "%s:%s\n" "$TIER" "$TUNNEL_URL" > "url_${TIER}.txt"
+            printf "%s:%s\n" "$TIER" "$TUNNEL_URL" > "current_url.txt"
 
-              body = {
-                  "message": f"update {path} ({tier})",
-                  "content": base64.b64encode(content.encode()).decode(),
-              }
-              if sha:
-                  body["sha"] = sha
-              req = urllib.request.Request(
-                  api, data=json.dumps(body).encode(), headers=headers, method="PUT"
-              )
-              urllib.request.urlopen(req)
+            git add "url_${TIER}.txt" "current_url.txt"
+            if git diff --cached --quiet; then
+              echo "O'zgarish yo'q"
+              exit 0
+            fi
 
-          # 1) Har bir tier uchun alohida fayl (konfliktsiz)
-          put_file(f"url_{tier}.txt", f"{tier}:{url}\n")
+            git commit -m "update url (${TIER})"
 
-          # 2) Umumiy current_url.txt (parallel yozuvda 409/422 bo'lsa retry)
-          for attempt in range(5):
-              try:
-                  put_file("current_url.txt", f"{tier}:{url}\n")
-                  print("current_url.txt yangilandi:", tier, url)
-                  break
-              except urllib.error.HTTPError as e:
-                  if e.code in (409, 422):
-                      print(f"SHA konflikti ({e.code}), qayta urinish {attempt+1}/5...")
-                      time.sleep(2 + attempt * 2)
-                      continue
-                  raise
-          PY
+            if git push origin HEAD:main; then
+              echo "Muvaffaqiyatli yozildi: ${TIER} -> ${TUNNEL_URL}"
+              exit 0
+            fi
+
+            echo "Push konflikti (409/non-fast-forward), qayta urinish..."
+            sleep $((RANDOM % 5 + 3))
+          done
+
+          echo "XATO: 10 urinishdan keyin ham push bo'lmadi"
+          exit 1
 
       - name: Keep alive
         env:
