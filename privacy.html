@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maxfiylik siyosati — Viero AI</title>
+<meta name="description" content="Viero AI maxfiylik siyosati: qanday ma'lumotlar yig'iladi, nima uchun ishlatiladi, qayerda saqlanadi va sizning huquqlaringiz.">
+<style>
+  :root { --bg:#faf9f6; --fg:#1f1e1b; --muted:#6b6860; --card:#ffffff; --line:#e4e1d9; --accent:#c4552f; --note:#fff4ec; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#191917; --fg:#ece9e2; --muted:#a09d94; --card:#222220; --line:#363531; --accent:#e08060; --note:#2b231f; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.7 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:780px; margin:0 auto; padding:24px 18px 64px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:16px; border-bottom:1px solid var(--line); }
+  header a { color:var(--accent); text-decoration:none; font-size:14px; }
+  header a:hover { text-decoration:underline; }
+  .brand { font-weight:700; letter-spacing:.2px; }
+  h1 { font-size:clamp(26px,5vw,36px); line-height:1.2; margin:28px 0 6px; }
+  .meta { color:var(--muted); font-size:14px; margin:0 0 24px; }
+  h2 { font-size:21px; margin:36px 0 8px; padding-top:6px; scroll-margin-top:12px; }
+  h3 { font-size:16px; margin:18px 0 4px; }
+  p, li { color:var(--fg); }
+  ul { padding-left:22px; }
+  li { margin:4px 0; }
+  a { color:var(--accent); }
+  .toc, .note { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 18px; }
+  .note { background:var(--note); }
+  .toc ol { margin:6px 0 0; padding-left:20px; columns:2; column-gap:28px; }
+  .toc li { break-inside:avoid; font-size:15px; }
+  @media (max-width:560px) { .toc ol { columns:1; } }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; display:block; overflow-x:auto; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; white-space:nowrap; }
+  footer { margin-top:44px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <span class="brand">Viero AI</span>
+  <a href="/">← Saytga qaytish</a>
+</header>
+
+<h1>Maxfiylik siyosati</h1>
+<p class="meta">Oxirgi yangilanish: 2026-yil 14-dekabr</p>
+
+<p>Bu siyosat Viero AI (<strong>viero.uz</strong>) xizmatidan foydalanganingizda qaysi ma'lumotlar yig'ilishini, ular nima uchun kerakligini, qayerda saqlanishini va sizda qanday huquqlar borligini tushuntiradi. Xizmatdan foydalanish orqali siz ushbu siyosat bilan tanishganingizni tasdiqlaysiz.</p>
+
+<nav class="toc" aria-label="Mundarija">
+  <strong>Mundarija</strong>
+  <ol>
+    <li><a href="#yigiladi">Qanday ma'lumotlar yig'iladi</a></li>
+    <li><a href="#maqsad">Ma'lumotlardan foydalanish maqsadi</a></li>
+    <li><a href="#ai">AI model va suhbatlaringiz</a></li>
+    <li><a href="#uchinchi">Uchinchi tomon xizmatlari</a></li>
+    <li><a href="#qurilma">Qurilma belgisi va cookie</a></li>
+    <li><a href="#saqlash">Saqlash muddati va o'chirish</a></li>
+    <li><a href="#huquq">Sizning huquqlaringiz</a></li>
+    <li><a href="#xavfsizlik">Xavfsizlik</a></li>
+    <li><a href="#bolalar">Bolalar</a></li>
+    <li><a href="#ozgarish">Siyosatdagi o'zgarishlar</a></li>
+    <li><a href="#aloqa">Aloqa</a></li>
+  </ol>
+</nav>
+
+<h2 id="yigiladi">1. Qanday ma'lumotlar yig'iladi</h2>
+<table>
+  <tr><th>Ma'lumot</th><th>Qachon</th><th>Qayerda saqlanadi</th></tr>
+  <tr><td>Ism, email, profil rasmi (Google bilan kirsangiz)</td><td>Ro'yxatdan o'tish va kirishda</td><td>Firebase Authentication (Google) da; ism va email brauzeringizda ham ko'rsatish uchun</td></tr>
+  <tr><td>Parol (email bilan ro'yxatdan o'tsangiz)</td><td>Ro'yxatdan o'tishda</td><td>Faqat Firebase Authentication da, bir tomonlama shifrlangan (xesh) holda. Biz parolingizni ko'rmaymiz va o'z serverimizda saqlamaymiz</td></tr>
+  <tr><td>Suhbatlar: siz yozgan matnlar va AI javoblari</td><td>Chatdan foydalanganda</td><td>Brauzeringizda (hisobingiz nomi ostida). Google bilan kirgan bo'lsangiz, oxirgi 20 ta suhbat (har birida oxirgi 50 ta xabar) Firebase Firestore da faqat sizning hisobingiz ostida</td></tr>
+  <tr><td>Tarif va token balansi</td><td>Tarif tanlaganda / ishlatganda</td><td>Brauzeringizda va Firebase da</td></tr>
+  <tr><td>Murojaatlar (kategoriya, aloqa ma'lumoti, matn, tarif)</td><td>"Murojaat" formasini yuborganda</td><td>Bizning serverimiz bazasida</td></tr>
+  <tr><td>To'lov cheki (rasm/PDF), Telegram ID va username</td><td>Telegram bot orqali chek yuborsangiz</td><td>Telegram da va administratorga yuboriladi</td></tr>
+  <tr><td>Sozlamalar, mavzu, "xotira" matni, vazifalar, xatcho'plar, bildirishnomalar; kiritsangiz GitHub tokeni</td><td>Foydalanganda</td><td>Faqat brauzeringizda (serverga yuborilmaydi)</td></tr>
+  <tr><td>Texnik ma'lumotlar: IP manzil, so'rov vaqti, brauzer turi</td><td>Saytga har bir kirishda</td><td>Server va tarmoq (hosting/Cloudflare) jurnallarida; suiiste'molni oldini olish uchun</td></tr>
+</table>
+<p>Biz <strong>bank karta raqamingiz, CVV yoki parollaringizni so'ramaymiz va saqlamaymiz</strong>. To'lov kartaga o'tkazma orqali amalga oshiriladi, bizga faqat chek keladi.</p>
+
+<h2 id="maqsad">2. Ma'lumotlardan foydalanish maqsadi</h2>
+<ul>
+  <li>hisobingizni yuritish va suhbatlaringizni qurilmalaringiz o'rtasida saqlash;</li>
+  <li>tarif va tokenlarni berish, to'lovni tasdiqlash;</li>
+  <li>murojaatlaringizga javob berish va xatolarni tuzatish;</li>
+  <li>xizmat xavfsizligi: bir qurilmada ortiqcha bepul hisob ochilishi, ko'p so'rov yuborish va PIN tanlashga urinishlarning oldini olish.</li>
+</ul>
+<p>Ma'lumotlaringizni sotmaymiz va reklama maqsadida uchinchi shaxslarga bermaymiz. Suhbatlaringiz AI modellarni o'qitish uchun ishlatilmaydi.</p>
+
+<h2 id="ai">3. AI model va suhbatlaringiz</h2>
+<p><strong>Viero Dev</strong> modeli bilan yozishganingizda xabarlaringiz jonli AI modeliga (ochiq kodli <em>qwen2.5-coder</em>, Ollama orqali) yuboriladi. Model GitHub Actions infratuzilmasida ishlaydi va Cloudflare Tunnel orqali ulanadi, ya'ni xabarlaringiz <strong>GitHub (Microsoft) va Cloudflare</strong> tarmog'i orqali o'tadi. Model suhbatlaringizni o'zida saqlamaydi, lekin bu zanjir bizning to'liq nazoratimizdagi shaxsiy server emas.</p>
+<p class="note"><strong>Muhim:</strong> chatga parol, karta ma'lumotlari, shaxsiy hujjatlar yoki boshqa maxfiy ma'lumotlarni yozmang.</p>
+<p>Jonli model ishlamay qolsa, javob qurilmangizdagi mahalliy bilimlar bazasidan hosil qilinadi va xabaringiz hech qayerga yuborilmaydi.</p>
+
+<h2 id="uchinchi">4. Uchinchi tomon xizmatlari</h2>
+<table>
+  <tr><th>Xizmat</th><th>Nima uchun</th><th>Ularga nima ko'rinadi</th></tr>
+  <tr><td>Google Firebase (Authentication, Firestore)</td><td>Google va email/parol bilan kirish, email tasdiqlash va parolni tiklash xatlari, suhbatlarni bulutda saqlash</td><td>Email, ism, parol xeshi, saqlangan suhbatlar</td></tr>
+  <tr><td>GitHub va Cloudflare</td><td>Viero Dev modelini ishlatish va ulash</td><td>Viero Dev ga yozgan xabarlaringiz (tranzit), IP manzil</td></tr>
+  <tr><td>Wikipedia va DuckDuckGo</td><td>Internetdan ma'lumot qidirish funksiyasi</td><td>Qidiruv so'rovingiz matni</td></tr>
+  <tr><td>GitHub API</td><td>"GitHub'ga yuklash" funksiyasi (siz yoqsangiz)</td><td>Siz kiritgan token va yuklanayotgan fayllar. Token faqat brauzeringizda turadi</td></tr>
+  <tr><td>Telegram</td><td>Tarif to'lovi boti</td><td>Telegram ID, username, yuborgan cheklaringiz</td></tr>
+  <tr><td>Tailwind CDN, Google Fonts, unpkg, Google (gstatic)</td><td>Sahifa dizayni, shriftlar va kutubxonalar</td><td>IP manzil va brauzer turi (sahifa yuklanganda)</td></tr>
+</table>
+<p>Bu xizmatlar o'z maxfiylik siyosatlari bo'yicha ishlaydi va ma'lumotlar O'zbekiston tashqarisidagi serverlarda qayta ishlanishi mumkin.</p>
+
+<h2 id="qurilma">5. Qurilma belgisi va cookie</h2>
+<p>"Bitta qurilmada faqat 1 ta bepul hisob" qoidasini saqlash uchun brauzeringizda ikki narsa saqlanadi: (1) hisob identifikatoringizdan olingan <strong>bir tomonlama belgi</strong> (xesh) va (2) brauzer belgilaridan (brauzer turi, ekran o'lchami, vaqt mintaqasi, til, protsessor yadrolari soni, grafik chiqish xususiyati) hosil qilingan qisqa raqamli belgi. Ular localStorage va 1 yillik cookie ko'rinishida turadi. <strong>Cookie'da email manzilingiz saqlanmaydi</strong> va saytimizga yuborilmaydi; email faqat qisman yashirilgan ko'rinishda ("sh***@gmail.com") shu qurilmaning localStorage'ida turadi va hech qayerga uzatilmaydi. Cookie brauzer tomonidan saytimizga har bir so'rovda avtomatik yuboriladi, lekin biz uni boshqa maqsadda o'qimaymiz, tahlil qilmaymiz va reklama uchun ishlatmaymiz.</p>
+<p>Siz brauzeringizdagi sayt ma'lumotlari va cookie ni istalgan vaqtda o'chirib tashlashingiz mumkin. Bu holda hisobga qayta kirish talab qilinadi.</p>
+
+<h2 id="saqlash">6. Saqlash muddati va o'chirish</h2>
+<ul>
+  <li><strong>Suhbatlar:</strong> siz o'chirmaguningizcha saqlanadi. Suhbatni ilovada o'chirsangiz, u bulutdagi nusxadan ham (hisobingizga ulangan bo'lsangiz) qisqa vaqt ichida o'chiriladi.</li>
+  <li><strong>Hisobdan chiqsangiz:</strong> ekrandagi suhbatlar tozalanadi, "xotira", avatar va GitHub tokeni yashiriladi. Ular faqat o'z hisobingiz bilan qayta kirganda tiklanadi.</li>
+  <li><strong>Murojaatlar va jurnallar:</strong> maqsad uchun zarur bo'lgan muddat davomida saqlanadi, so'raganingizda o'chiriladi.</li>
+</ul>
+
+<h2 id="huquq">7. Sizning huquqlaringiz</h2>
+<p>Siz quyidagilarga haqlisiz: ma'lumotlaringiz nusxasini olish (Sozlamalar → zaxira nusxa), ularni tuzatish, o'chirishni talab qilish, qayta ishlashga rozilikni qaytarib olish va e'tiroz bildirish. Buning uchun <a href="#aloqa">"Aloqa"</a> bo'limidagi usul orqali murojaat qiling. Shaxsga doir ma'lumotlarga oid O'zbekiston Respublikasi qonunchiligi (jumladan, 2019-yil 2-iyuldagi «Shaxsga doir ma'lumotlar to'g'risida»gi Qonun) sizning huquqlaringizni himoya qiladi.</p>
+
+<h2 id="xavfsizlik">8. Xavfsizlik</h2>
+<p>Ma'lumotlarni himoya qilish uchun texnik choralar ko'riladi: ma'lumotlar tarmoqda shifrlangan (HTTPS) kanal orqali uzatiladi, kirish Firebase Authentication orqali amalga oshiriladi (email bilan ro'yxatdan o'tganda emailni tasdiqlash majburiy), bulutdagi suhbatlarga faqat o'z hisobingiz orqali kirish mumkin, boshqaruv paneli alohida domen va parol bilan himoyalangan. Shunga qaramay, internet orqali uzatishning to'liq xavfsizligini kafolatlab bo'lmaydi.</p>
+
+<h2 id="bolalar">9. Bolalar</h2>
+<p>Xizmat 13 yoshga to'lmagan bolalar uchun mo'ljallanmagan. Agar bola ma'lumot kiritganini bilsangiz, bizga xabar bering, biz uni o'chiramiz.</p>
+
+<h2 id="ozgarish">10. Siyosatdagi o'zgarishlar</h2>
+<p>Siyosat yangilanishi mumkin. Eng so'nggi versiya doim shu sahifada, tepada yangilangan sana bilan ko'rsatiladi. Muhim o'zgarishlar bo'lsa, saytda xabar beramiz.</p>
+
+<h2 id="aloqa">11. Aloqa</h2>
+<p>Maxfiylikka oid savol yoki so'rovlar uchun saytdagi <strong>"Murojaat yo'llash"</strong> bo'limidan foydalaning (kategoriya: <em>Maxfiylik</em>) yoki Telegram bot orqali yozing. Murojaatingiz ko'rib chiqiladi va javob beriladi.</p>
+<!-- Operator rekvizitlari (kompaniya nomi, rasmiy email, manzil) bo'lsa, shu yerga qo'shing. -->
+
+<footer>© 2026 Viero AI · <a href="/">viero.uz</a></footer>
+</div>
+</body>
+</html>

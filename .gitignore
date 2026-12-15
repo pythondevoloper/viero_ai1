@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.db
+.env
+.env.aws
+*_checkpoint/
+*.mp4
+*.png
+.DS_Store
+env.aws.txt
+data/
+*.zip
+current_url.txt.bak

@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Google hisoblarida email_verified doim true; email/parol bilan ro'yxatdan o'tganlar tasdiqlashi shart.
+    function ownerVerified(userId) {
+      return request.auth != null
+          && request.auth.uid == userId
+          && request.auth.token.email_verified == true;
+    }
+
+    match /users/{userId} {
+      allow read, write: if ownerVerified(userId);
+
+      match /chats/{chatId} {
+        allow read, write: if ownerVerified(userId);
+      }
+    }
+
+    match /support_tickets/{ticketId} {
+      allow create: if request.auth != null && request.auth.token.email_verified == true;
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+  }
+}

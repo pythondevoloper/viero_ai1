@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""
+Viero CLI — Kompyuterning o'zidagi CMD / Terminal da ishlaydigan haqiqiy Agentic Harness.
+Haqiqiy kompyuter fayllarini o'qiydi, tahrirlaydi, diff ko'rsatadi va shell buyruqlarini bajaradi.
+Qo'shimcha kutubxonasiz (faqat Python standart kutubxonasi) ishlaydi.
+
+Ishga tushirish:
+    python viero_cli.py
+"""
+import difflib
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+if os.name == "nt":
+    os.system("")  # Windows CMD da ANSI ranglarni yoqish
+
+GREEN = "\033[92m"
+RED = "\033[91m"
+YELLOW = "\033[93m"
+CYAN = "\033[96m"
+MAGENTA = "\033[95m"
+DIM = "\033[90m"
+BOLD = "\033[1m"
+RESET = "\033[0m"
+
+WORKSPACE_ROOT = Path(os.getcwd()).resolve()
+SESSION_FILE = WORKSPACE_ROOT / ".viero_session.json"
+DENY_PATTERNS = ["rm -rf /", "rm -rf ~", "mkfs", "format c:", "shutdown", "del /f /s /q c:\\"]
+ALLOW_ALL_SESSION = False
+
+
+def safe_path(rel_path: str) -> Path:
+    target = (WORKSPACE_ROOT / rel_path).resolve()
+    if WORKSPACE_ROOT not in target.parents and target != WORKSPACE_ROOT:
+        raise PermissionError(f"Xavfsizlik: ishchi papkadan tashqariga ruxsat yo'q -> {target}")
+    return target
+
+
+def ask_permission(action: str, detail: str) -> bool:
+    global ALLOW_ALL_SESSION
+    if ALLOW_ALL_SESSION:
+        return True
+    print(f"{YELLOW}[RUXSAT KERAK]{RESET} {BOLD}{action}{RESET}: {detail}")
+    ans = input(f"  Tasdiqlaysizmi? ({GREEN}y{RESET}=ha / {RED}n{RESET}=yo'q / {CYAN}a{RESET}=sessiya davomida doim): ").strip().lower()
+    if ans == "a":
+        ALLOW_ALL_SESSION = True
+        return True
+    return ans in ("y", "ha", "yes")
+
+
+def tool_read_file(path: str) -> str:
+    p = safe_path(path)
+    if not p.is_file():
+        return f"Xato: Fayl topilmadi: {path}"
+    return p.read_text(encoding="utf-8", errors="replace")
+
+
+def tool_write_file(path: str, content: str) -> str:
+    p = safe_path(path)
+    if not ask_permission("write_file", f"{path} ({len(content)} belgi)"):
+        return "Foydalanuvchi ruxsat bermadi."
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content, encoding="utf-8")
+    return f"Fayl yozildi: {path}"
+
+
+def tool_edit_file(path: str, old_str: str, new_str: str) -> str:
+    p = safe_path(path)
+    if not p.is_file():
+        return f"Xato: Fayl topilmadi: {path}"
+    old_text = p.read_text(encoding="utf-8", errors="replace")
+    if old_str not in old_text:
+        return f"Xato: '{old_str[:40]}' matni {path} ichida topilmadi."
+    new_text = old_text.replace(old_str, new_str, 1)
+    diff = list(difflib.unified_diff(
+        old_text.splitlines(), new_text.splitlines(),
+        fromfile=f"a/{path}", tofile=f"b/{path}", lineterm=""
+    ))
+    print(f"{DIM}--- Diff ko'rinishi ---{RESET}")
+    for line in diff[:40]:
+        if line.startswith("+") and not line.startswith("+++"):
+            print(f"{GREEN}{line}{RESET}")
+        elif line.startswith("-") and not line.startswith("---"):
+            print(f"{RED}{line}{RESET}")
+        else:
+            print(f"{DIM}{line}{RESET}")
+    if not ask_permission("edit_file", path):
+        return "Foydalanuvchi tahrirlashni rad etdi."
+    p.write_text(new_text, encoding="utf-8")
+    return f"Tahrirlandi: {path}"
+
+
+def tool_bash(command: str, timeout_sec: int = 30) -> str:
+    low = command.lower()
+    if any(bad in low for bad in DENY_PATTERNS):
+        return f"Xavfsizlik qoidasi blokladi: {command}"
+    if not ask_permission("bash", command):
+        return "Foydalanuvchi buyruqni rad etdi."
+    try:
+        res = subprocess.run(
+            command, shell=True, cwd=str(WORKSPACE_ROOT),
+            timeout=timeout_sec, capture_output=True, text=True
+        )
+        out = (res.stdout or "") + (res.stderr or "")
+        return f"[exit={res.returncode}]\n{out[:4000]}".strip()
+    except subprocess.TimeoutExpired:
+        return f"Xato: Buyruq {timeout_sec}s dan oshib to'xtatildi."
+
+
+def tool_glob(pattern: str = "*") -> str:
+    matches = [
+        str(p.relative_to(WORKSPACE_ROOT))
+        for p in WORKSPACE_ROOT.rglob(pattern)
+        if ".git" not in p.parts and "__pycache__" not in p.parts
+    ]
+    return "\n".join(sorted(matches)[:100]) or "Mos fayl topilmadi."
+
+
+def tool_grep(query: str) -> str:
+    hits = []
+    for p in WORKSPACE_ROOT.rglob("*"):
+        if not p.is_file() or ".git" in p.parts or p.stat().st_size > 512_000:
+            continue
+        try:
+            for idx, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if query.lower() in line.lower():
+                    hits.append(f"{p.relative_to(WORKSPACE_ROOT)}:{idx}: {line.strip()}")
+                    if len(hits) >= 60:
+                        return "\n".join(hits)
+        except OSError:
+            continue
+    return "\n".join(hits) or "Mos qator topilmadi."
+
+
+TOOLS_SPEC = [
+    {"name": "read_file", "description": "Read a file from workspace", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
+    {"name": "write_file", "description": "Create or overwrite a file", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}},
+    {"name": "edit_file", "description": "Replace exact text in a file", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "old_str": {"type": "string"}, "new_str": {"type": "string"}}, "required": ["path", "old_str", "new_str"]}},
+    {"name": "bash", "description": "Run a shell/CMD command in workspace", "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
+    {"name": "glob", "description": "List files matching glob pattern", "input_schema": {"type": "object", "properties": {"pattern": {"type": "string"}}, "required": ["pattern"]}},
+    {"name": "grep", "description": "Search text in workspace files", "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+]
+
+
+def execute_tool(name: str, args: dict) -> str:
+    if name == "read_file":
+        return tool_read_file(args["path"])
+    if name == "write_file":
+        return tool_write_file(args["path"], args["content"])
+    if name == "edit_file":
+        return tool_edit_file(args["path"], args["old_str"], args["new_str"])
+    if name == "bash":
+        return tool_bash(args["command"])
+    if name == "glob":
+        return tool_glob(args.get("pattern", "*"))
+    if name == "grep":
+        return tool_grep(args["query"])
+    return f"Noma'lum asbob: {name}"
+
+
+def load_viero_md() -> str:
+    vmd = WORKSPACE_ROOT / "VIERO.md"
+    if vmd.is_file():
+        return vmd.read_text(encoding="utf-8", errors="replace")
+    cmd_md = WORKSPACE_ROOT / "CLAUDE.md"
+    if cmd_md.is_file():
+        return cmd_md.read_text(encoding="utf-8", errors="replace")
+    return ""
+
+
+def call_anthropic_loop(messages: list, system_prompt: str, api_key: str) -> str:
+    while True:
+        payload = json.dumps({
+            "model": os.environ.get("VIERO_MODEL", "claude-3-7-sonnet-latest"),
+            "max_tokens": 4096,
+            "system": system_prompt,
+            "tools": TOOLS_SPEC,
+            "messages": messages,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.anthropic.com/v1/messages",
+            data=payload,
+            headers={
+                "x-api-key": api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        content_blocks = data.get("content", [])
+        messages.append({"role": "assistant", "content": content_blocks})
+        tool_uses = [b for b in content_blocks if b.get("type") == "tool_use"]
+        texts = [b.get("text", "") for b in content_blocks if b.get("type") == "text"]
+        if texts:
+            print(f"\n{CYAN}Viero:{RESET} " + "\n".join(texts))
+        if not tool_uses:
+            return "\n".join(texts)
+
+        tool_results = []
+        for tu in tool_uses:
+            tname = tu["name"]
+            targs = tu.get("input", {})
+            print(f"{MAGENTA}● tool_use:{RESET} {tname}({json.dumps(targs, ensure_ascii=False)})")
+            out = execute_tool(tname, targs)
+            print(f"{DIM}↳ tool_result: {out[:160]}{RESET}")
+            tool_results.append({"type": "tool_result", "tool_use_id": tu["id"], "content": out})
+        messages.append({"role": "user", "content": tool_results})
+
+
+LICENSE_FILE = Path.home() / ".viero_license"
+
+
+def verify_max_or_ultra_license() -> str:
+    key = os.environ.get("VIERO_LICENSE_KEY", "").strip().upper()
+    if not key and LICENSE_FILE.is_file():
+        key = LICENSE_FILE.read_text(encoding="utf-8", errors="replace").strip().upper()
+    if not key:
+        print(f"{YELLOW}Viero CLI faqat Max va Ultra tariflarida ishlaydi.{RESET}")
+        key = input("Max yoki Ultra aktivatsiya kodini kiriting (masalan MAX-2026-XXXX): ").strip().upper()
+    if (key.startswith("MAX-2026-") or key.startswith("PLUS-2026-")) and len(key) >= 12:
+        LICENSE_FILE.write_text(key, encoding="utf-8")
+        return "MAX"
+    if key.startswith("ULTRA-2026-") and len(key) >= 13:
+        LICENSE_FILE.write_text(key, encoding="utf-8")
+        return "ULTRA"
+    print(f"{RED}Kirish rad etildi:{RESET} Standart tarifida Viero CLI ishlamaydi. Max yoki Ultra kodini oling.")
+    sys.exit(1)
+
+
+def main():
+    plan_tier = verify_max_or_ultra_license()
+    print(f"{BOLD}{CYAN}Viero CLI v2.0 [{plan_tier}]{RESET} — Kompyuter fayllari bilan ishlovchi haqiqiy terminal agenti")
+    print(f"{DIM}Ishchi papka: {WORKSPACE_ROOT}{RESET}")
+    viero_md = load_viero_md()
+    if viero_md:
+        print(f"{GREEN}✓ VIERO.md yuklandi ({len(viero_md)} belgi){RESET}")
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if not api_key:
+        print(f"{YELLOW}Eslatma:{RESET} ANTHROPIC_API_KEY topilmadi — lokal rejim faol (/ls, /cat, /grep, /bash, /write, /edit).")
+    print(f"Yordam uchun {GREEN}/help{RESET} yozing. Chiqish: {RED}/exit{RESET} yoki Ctrl+C.\n")
+
+    history = []
+    if SESSION_FILE.is_file():
+        try:
+            history = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            history = []
+
+    system_prompt = (
+        "Siz Viero CLI kodlash agentisiz. Ishchi papkadagi haqiqiy fayllarni "
+        "read_file, edit_file, write_file, bash, glob, grep orqali boshqarasiz.\n" + viero_md
+    )
+
+    while True:
+        try:
+            raw = input(f"{BOLD}{RED}viero >{RESET} ").strip()
+        except (KeyboardInterrupt, EOFError):
+            print("\nXayr!")
+            break
+        if not raw:
+            continue
+        if raw in ("/exit", "exit", "quit"):
+            break
+        if raw == "/help":
+            print(
+                f"  {GREEN}/ls{RESET} [pattern]        — Papkadagi fayllarni ko'rish\n"
+                f"  {GREEN}/cat{RESET} <fayl>           — Faylni o'qish\n"
+                f"  {GREEN}/grep{RESET} <so'z>          — Fayllar ichidan qidirish\n"
+                f"  {GREEN}/write{RESET} <fayl> <matn>  — Fayl yaratish/yozish (ruxsat bilan)\n"
+                f"  {GREEN}/bash{RESET} <buyruq>        — CMD/Terminal buyrug'ini bajarish (ruxsat bilan)\n"
+                f"  {GREEN}/compact{RESET}              — Suhbat tarixini qisqartirish\n"
+                f"  {GREEN}Oddiy matn{RESET}            — ANTHROPIC_API_KEY bo'lsa to'liq agent sikli!"
+            )
+            continue
+        if raw.startswith("/ls") or raw == "ls":
+            pat = raw.split(maxsplit=1)[1] if len(raw.split(maxsplit=1)) > 1 else "*"
+            print(tool_glob(pat))
+            continue
+        if raw.startswith("/cat ") or raw.startswith("cat "):
+            print(tool_read_file(raw.split(maxsplit=1)[1]))
+            continue
+        if raw.startswith("/grep ") or raw.startswith("grep "):
+            print(tool_grep(raw.split(maxsplit=1)[1]))
+            continue
+        if raw.startswith("/bash "):
+            print(tool_bash(raw[6:]))
+            continue
+        if raw.startswith("/write "):
+            parts = raw[7:].split(maxsplit=1)
+            if len(parts) == 2:
+                print(tool_write_file(parts[0], parts[1]))
+            else:
+                print("Ishlatish: /write fayl.txt matn")
+            continue
+        if raw == "/compact":
+            history = history[-2:]
+            SESSION_FILE.write_text(json.dumps(history, ensure_ascii=False), encoding="utf-8")
+            print(f"{GREEN}✓ Kontekst qisqartirildi.{RESET}")
+            continue
+
+        if api_key:
+            history.append({"role": "user", "content": raw})
+            try:
+                call_anthropic_loop(history, system_prompt, api_key)
+                SESSION_FILE.write_text(json.dumps(history[-20:], ensure_ascii=False), encoding="utf-8")
+            except KeyboardInterrupt:
+                print(f"\n{RED}■ Sikl to'xtatildi (Ctrl+C).{RESET}")
+            except urllib.error.URLError as e:
+                print(f"{RED}API xatosi:{RESET} {e}")
+        else:
+            print(f"{YELLOW}Lokal rejim:{RESET} API kalitsiz /ls, /cat, /grep, /write, /bash buyruqlaridan foydalaning yoki ANTHROPIC_API_KEY o'rnating.")
+
+
+if __name__ == "__main__":
+    main()

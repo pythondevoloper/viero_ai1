@@ -1,0 +1,40 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      "**/.*",
+      "**/node_modules/**",
+      "*.py",
+      "*.sql",
+      "*.sh",
+      "*.txt",
+      "Dockerfile",
+      "docker-compose.aws.yml",
+      "nginx_aws.conf",
+      "pyproject.toml",
+      "*.zip",
+      "*.md",
+      "*.yml",
+      "*.yaml",
+      "*.db",
+      "data/**",
+      "viero_proxy.conf",
+      ".dockerignore"
+    ],
+    "rewrites": [
+      {
+        "source": "/privacy",
+        "destination": "/privacy.html"
+      },
+      {
+        "source": "**",
+        "destination": "/viero_ai_studio.html"
+      }
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}
