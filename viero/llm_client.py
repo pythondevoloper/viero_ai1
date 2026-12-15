@@ -1,48 +1,58 @@
+import os
 import time
 import httpx
 
 OWNER = "pythondevoloper"
 REPO = "viero_ai1"
 BRANCH = "main"
-CURRENT_URL_FILE = "current_url.txt"
+TIER = os.environ.get("VIERO_TIER", "ultra")
 REFRESH_SECONDS = 5 * 3600 + 15 * 60
 
-_url_cache = {"url": None, "ts": 0.0}
+_cache: dict[str, tuple[str, float]] = {}
 
 
-def _raw_url() -> str:
-    return f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}/{CURRENT_URL_FILE}"
+def _raw(path: str) -> str:
+    return f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}/{path}"
 
 
-def fetch_model_url(force: bool = False) -> str:
+def _parse_url(text: str) -> str:
+    first = text.strip().splitlines()[0].strip()
+    if "http" in first and first.index("http") > 0:
+        first = first.split(":", 1)[1].strip()
+    if not first.startswith("http"):
+        raise ValueError(f"Noto'g'ri URL: {first!r}")
+    return first
+
+
+def fetch_model_url(tier: str | None = None, force: bool = False) -> str:
+    tier = tier or TIER
     now = time.time()
-    if not force and _url_cache["url"] and (now - _url_cache["ts"] < REFRESH_SECONDS):
-        return _url_cache["url"]
 
-    try:
-        r = httpx.get(_raw_url(), timeout=15.0)
-        r.raise_for_status()
-        text = r.text.strip().splitlines()[0].strip()
-        url = text.split(":", 1)[1].strip() if "http" in text and text.index("http") > 0 else text
-        if not url.startswith("http"):
-            raise ValueError(f"Noto'g'ri URL formati: {text!r}")
-        _url_cache.update({"url": url, "ts": now})
-        return url
-    except Exception as e:
-        if _url_cache["url"]:
-            print(f"[viero] URL yangilab bo'lmadi ({e}), cache ishlatiladi.")
-            return _url_cache["url"]
-        raise RuntimeError(f"Model URL olinmadi ({_raw_url()}): {e}") from e
+    cached = _cache.get(tier)
+    if not force and cached and (now - cached[1] < REFRESH_SECONDS):
+        return cached[0]
+
+    # Avval url_<tier>.txt, bo'lmasa current_url.txt
+    for path in (f"url_{tier}.txt", "current_url.txt"):
+        try:
+            r = httpx.get(_raw(path), timeout=15.0)
+            r.raise_for_status()
+            url = _parse_url(r.text)
+            _cache[tier] = (url, now)
+            return url
+        except Exception as e:
+            last_err = e
+
+    if cached:
+        print(f"[viero] URL yangilab bo'lmadi ({last_err}), cache ishlatiladi.")
+        return cached[0]
+
+    raise RuntimeError(f"Model URL olinmadi (tier={tier}): {last_err}")
 
 
-def ask_model(prompt: str, system: str | None = None, timeout: float = 60.0) -> str:
-    base = fetch_model_url().rstrip("/")
-    payload = {
-        "model": "viero",
-        "prompt": prompt,
-        "system": system or "",
-        "stream": False,
-    }
+def ask_model(prompt: str, system: str | None = None, timeout: float = 60.0, tier: str | None = None) -> str:
+    base = fetch_model_url(tier=tier).rstrip("/")
+    payload = {"model": "viero", "prompt": prompt, "system": system or "", "stream": False}
     for attempt in range(2):
         try:
             r = httpx.post(f"{base}/api/generate", json=payload, timeout=timeout)
@@ -50,6 +60,6 @@ def ask_model(prompt: str, system: str | None = None, timeout: float = 60.0) -> 
             return r.json().get("response", "")
         except Exception:
             if attempt == 0:
-                base = fetch_model_url(force=True).rstrip("/")
+                base = fetch_model_url(tier=tier, force=True).rstrip("/")
                 continue
             raise
