@@ -4,9 +4,17 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths-ignore:                 # URL fayllari push qilsa, qayta ishga tushmasin
+      - 'current_url.txt'
+      - 'url_*.txt'
+      - 'README*.md'
 
 permissions:
   contents: write
+
+concurrency:                      # eski run bilan ustma-ust tushmasin
+  group: viero-local-model
+  cancel-in-progress: false
 
 env:
   PYTHON_VERSION: "3.11"
