@@ -1,1 +1,1 @@
-standart:https://admin.localhost.run
+max:https://admin.localhost.run
