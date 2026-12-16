@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - 'current_url.txt'
       - 'url_*.txt'
+      - 'README*.md'
 
 permissions:
   contents: write
@@ -26,13 +27,13 @@ jobs:
         include:
           - tier: standart
             model: "qwen3:4b"
-            swap_gb: 2
+            swap_gb: 0
           - tier: max
             model: "qwen2.5-coder:7b"
-            swap_gb: 4
+            swap_gb: 0
           - tier: ultra
             model: "deepseek-r1:8b"
-            swap_gb: 4
+            swap_gb: 0
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,15 +51,23 @@ jobs:
           echo "=== CPU ==="; nproc
           echo "=== RAM ==="; free -h
           echo "=== DISK ==="; df -h /
+          echo "=== SWAP ==="; swapon --show || true
 
-      - name: Setup small swap
+      - name: Setup small swap (xavfsiz)
         run: |
           SWAP_GB=${{ matrix.swap_gb }}
-          sudo fallocate -l ${SWAP_GB}G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=$((SWAP_GB*1024))
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          if [ "${SWAP_GB}" -gt 0 ]; then
+            sudo swapoff /swapfile 2>/dev/null || true
+            sudo rm -f /swapfile 2>/dev/null || true
+            (sudo fallocate -l "${SWAP_GB}G" /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=$((SWAP_GB * 1024))) || true
+            if [ -f /swapfile ]; then
+              sudo chmod 600 /swapfile || true
+              sudo mkswap /swapfile || true
+              sudo swapon /swapfile || true
+            fi
+          fi
           free -h
+          swapon --show || true
 
       - name: Install dependencies
         run: |
