@@ -1,1 +1,1 @@
-max:https://admin.localhost.run
+ultra:https://admin.localhost.run
