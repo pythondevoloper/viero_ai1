@@ -13155,251 +13155,74 @@ TELEGRAM_BOT_TOKEN=
     });
   })();
 </script>
-<!-- ==================== VIERO UI PATCH V2 START ==================== -->
+
+
+<!-- ==================== VIERO UI PATCH V6 START ==================== -->
 <script>
 (function () {
   "use strict";
   let isApplying = false;
 
   const REMOVE_MODEL_NAMES = [
-    "Viero Dev",
-    "Viero Chat",
-    "Viero Image",
-    "Viero Video",
-    "Office v1",
-    "Social v1"
+    "viero dev", "viero chat", "viero image",
+    "viero video", "office v1", "social v1"
   ];
+
+  // Apostrof, qo'shtirnoq va bo'shliqlarni normallashtirish
+  function norm(s) {
+    return (s || "")
+      .toString()
+      .replace(/[‘’`´ʻʼ']/g, "'")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+  }
 
   const CLI_INSTALL_BOX = `
     <div class="viero-cli-replaced mt-3 pt-3 border-t border-[#2E2E2B] space-y-3 text-xs">
       <div class="flex flex-wrap gap-1.5">
-        <button type="button" class="vcli2-tab px-2.5 py-1 rounded-lg font-medium bg-[#D97757] text-white" data-vcli2="pip">pip (Python bor)</button>
-        <button type="button" class="vcli2-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli2="uv">uv (Python ham o'rnatiladi)</button>
-        <button type="button" class="vcli2-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli2="windows">Windows</button>
-        <button type="button" class="vcli2-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli2="script">Skript</button>
+        <button type="button" class="vcli6-tab px-2.5 py-1 rounded-lg font-medium bg-[#D97757] text-white" data-vcli6="pip">pip (Python bor)</button>
+        <button type="button" class="vcli6-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli6="uv">uv (Python ham o'rnatiladi)</button>
+        <button type="button" class="vcli6-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli6="windows">Windows</button>
+        <button type="button" class="vcli6-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli6="script">Skript</button>
       </div>
-
-      <div class="vcli2-panel" data-vcli2-panel="pip">
+      <div class="vcli6-panel" data-vcli6-panel="pip">
         <div class="text-[#9E9B93] mb-1">PyPI'dan:</div>
         <div class="relative mb-2">
           <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>pip install viero</code></pre>
-          <button type="button" class="vcli2-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-        <div class="text-[#9E9B93] mb-1">Hozircha GitHub'dan:</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>pip install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></pre>
-          <button type="button" class="vcli2-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-
-      <div class="vcli2-panel hidden" data-vcli2-panel="uv">
-        <div class="text-[#9E9B93] mb-1">Linux / macOS:</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>curl -LsSf https://astral.sh/uv/install.sh | sh
-uv python install 3.11
-uv tool install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></pre>
-          <button type="button" class="vcli2-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-
-      <div class="vcli2-panel hidden" data-vcli2-panel="windows">
-        <div class="text-[#9E9B93] mb-1">Windows (PowerShell):</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-uv python install 3.11
-uv tool install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></pre>
-          <button type="button" class="vcli2-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-
-      <div class="vcli2-panel hidden" data-vcli2-panel="script">
-        <div class="text-[#9E9B93] mb-1">Bir bosishli skript:</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>curl -fsSL https://raw.githubusercontent.com/pythondevoloper/viero_ai1/main/install.sh | bash</code></pre>
-          <button type="button" class="vcli2-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-
-      <div>
-        <div class="text-[#9E9B93] mb-1">Ishlatish:</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>viero --version
-viero "Salom, sen kimsen?"
-viero -t max "Savol"
-viero -m</code></pre>
-          <button type="button" class="vcli2-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-    </div>
-  `;
-
-  function bindCliReplaced(box) {
-    if (!box || box.dataset.v2bound === "1") return;
-    box.dataset.v2bound = "1";
-
-    box.querySelectorAll(".vcli2-tab").forEach(btn => {
-      btn.addEventListener("click", () => {
-        box.querySelectorAll(".vcli2-tab").forEach(b => {
-          b.classList.remove("bg-[#D97757]", "text-white");
-          b.classList.add("bg-[#262624]", "text-[#9E9B93]");
-        });
-        btn.classList.remove("bg-[#262624]", "text-[#9E9B93]");
-        btn.classList.add("bg-[#D97757]", "text-white");
-
-        box.querySelectorAll(".vcli2-panel").forEach(p => p.classList.add("hidden"));
-        const panel = box.querySelector(`.vcli2-panel[data-vcli2-panel="${btn.dataset.vcli2}"]`);
-        if (panel) panel.classList.remove("hidden");
-      });
-    });
-
-    box.querySelectorAll(".vcli2-copy").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const code = btn.parentElement.querySelector("code")?.innerText || "";
-        try { await navigator.clipboard.writeText(code); } catch {}
-        const old = btn.innerText;
-        btn.innerText = "Nusxalandi ✓";
-        setTimeout(() => { btn.innerText = old; }, 1200);
-      });
-    });
-  }
-
-  // 1) "Xayrli tong" oldidagi yulduzchani olib tashlash
-  function removeGreetingStar() {
-    const els = Array.from(document.querySelectorAll("h1, h2, h3, div, span, p"));
-    for (const el of els) {
-      const txt = (el.textContent || "").trim();
-      if (!/Xayrli\s+(tong|kun|kech)/i.test(txt)) continue;
-      if (txt.length > 180) continue;
-
-      let row = el;
-      for (let depth = 0; depth < 3 && row.parentElement; depth++) {
-        const pTxt = (row.parentElement.textContent || "").trim();
-        if (pTxt.length <= 200 && /Xayrli\s+(tong|kun|kech)/i.test(pTxt)) {
-          row = row.parentElement;
-        } else {
-          break;
-        }
-      }
-
-      row.querySelectorAll("svg, i[data-lucide], i").forEach(icon => {
-        if (!icon.closest("button, a")) icon.remove();
-      });
-
-      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-      let node;
-      while ((node = walker.nextNode())) {
-        if (/[*✳✦✧★☆❋✱＊]/g.test(node.nodeValue)) {
-          node.nodeValue = node.nodeValue.replace(/[*✳✦✧★☆❋✱＊]/g, "").replace(/\s{2,}/g, " ");
-        }
-      }
-
-      row.querySelectorAll("span, div").forEach(sp => {
-        if (sp.children.length === 0) {
-          const st = (sp.textContent || "").trim();
-          if (["*", "✳", "✦", "✧", "★", "☆", "✱"].includes(st)) sp.remove();
-        }
-      });
-    }
-  }
-
-  // 2) 6 ta AI modelni o'chirish
-  function removeModels() {
-    document.querySelectorAll("div, button, li, a, section").forEach(el => {
-      if (el.dataset.v2removed === "1") return;
-      const txt = (el.textContent || "").trim();
-      if (txt.length < 12 || txt.length > 320) return;
-      if (!/\bSTANDART\b|\bMAX\b|\bULTRA\b/i.test(txt)) return;
-
-      const found = REMOVE_MODEL_NAMES.filter(name => txt.includes(name));
-      if (found.length !== 1) return;
-
-      let card = el;
-      while (card.parentElement && card.parentElement !== document.body) {
-        const parentTxt = (card.parentElement.textContent || "").trim();
-        const parentFound = REMOVE_MODEL_NAMES.filter(name => parentTxt.includes(name));
-        if (parentFound.length > 1 || parentTxt.length > 360) break;
-        card = card.parentElement;
-      }
-
-      if (card && !card.querySelector("select, input")) {
-        card.style.setProperty("display", "none", "important");
-        card.setAttribute("aria-hidden", "true");
-        card.dataset.v2removed = "1";
-      }
-    });
-
-    document.querySelectorAll("select option").forEach(opt => {
-      const t = (opt.textContent || "").trim();
-      if (
-        REMOVE_MODEL_NAMES.some(n => t.includes(n)) ||
-        ["dev", "chat", "image", "video", "office", "social"].includes((opt.value || "").toLowerCase())
-      ) {
-        opt.remove();
-      }
-    });
-  }
-
-<!-- ==================== VIERO UI PATCH V4 START ==================== -->
-<script>
-(function () {
-  "use strict";
-  let isApplying = false;
-
-  const REMOVE_MODEL_NAMES = [
-    "Viero Dev", "Viero Chat", "Viero Image",
-    "Viero Video", "Office v1", "Social v1"
-  ];
-
-  const CLI_INSTALL_BOX = `
-    <div class="viero-cli-replaced mt-3 pt-3 border-t border-[#2E2E2B] space-y-3 text-xs">
-      <div class="flex flex-wrap gap-1.5">
-        <button type="button" class="vcli4-tab px-2.5 py-1 rounded-lg font-medium bg-[#D97757] text-white" data-vcli4="pip">pip (Python bor)</button>
-        <button type="button" class="vcli4-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli4="uv">uv (Python ham o'rnatiladi)</button>
-        <button type="button" class="vcli4-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli4="windows">Windows</button>
-        <button type="button" class="vcli4-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli4="script">Skript</button>
-      </div>
-
-      <div class="vcli4-panel" data-vcli4-panel="pip">
-        <div class="text-[#9E9B93] mb-1">PyPI'dan:</div>
-        <div class="relative mb-2">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>pip install viero</code></pre>
-          <button type="button" class="vcli4-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
+          <button type="button" class="vcli6-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
         </div>
         <div class="text-[#9E9B93] mb-1">GitHub'dan:</div>
         <div class="relative">
           <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>pip install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></pre>
-          <button type="button" class="vcli4-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
+          <button type="button" class="vcli6-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
         </div>
       </div>
-
-      <div class="vcli4-panel hidden" data-vcli4-panel="uv">
+      <div class="vcli6-panel hidden" data-vcli6-panel="uv">
         <div class="text-[#9E9B93] mb-1">Linux / macOS:</div>
         <div class="relative">
           <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>curl -LsSf https://astral.sh/uv/install.sh | sh
 uv python install 3.11
 uv tool install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></pre>
-          <button type="button" class="vcli4-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
+          <button type="button" class="vcli6-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
         </div>
       </div>
-
-      <div class="vcli4-panel hidden" data-vcli4-panel="windows">
+      <div class="vcli6-panel hidden" data-vcli6-panel="windows">
         <div class="text-[#9E9B93] mb-1">Windows (PowerShell):</div>
         <div class="relative">
           <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 uv python install 3.11
 uv tool install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></pre>
-          <button type="button" class="vcli4-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
+          <button type="button" class="vcli6-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
         </div>
       </div>
-
-      <div class="vcli4-panel hidden" data-vcli4-panel="script">
+      <div class="vcli6-panel hidden" data-vcli6-panel="script">
         <div class="text-[#9E9B93] mb-1">Bir bosishli skript:</div>
         <div class="relative">
           <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>curl -fsSL https://raw.githubusercontent.com/pythondevoloper/viero_ai1/main/install.sh | bash</code></pre>
-          <button type="button" class="vcli4-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
+          <button type="button" class="vcli6-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
         </div>
       </div>
-
       <div>
         <div class="text-[#9E9B93] mb-1">Ishlatish:</div>
         <div class="relative">
@@ -13407,343 +13230,70 @@ uv tool install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></p
 viero "Salom, sen kimsen?"
 viero -t max "Savol"
 viero -m</code></pre>
-          <button type="button" class="vcli4-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
+          <button type="button" class="vcli6-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
         </div>
       </div>
     </div>
   `;
 
-  // Premium (Max yoki Ultra) tarifni aniqlash
   function isPremiumTier() {
-    if (typeof window.__vieroPremium === "boolean") return window.__vieroPremium;
-
-    const globals = ["currentPlan", "userPlan", "plan", "tier", "vieroTier", "activeTier", "userTier"];
-    for (const k of globals) {
-      const v = (window[k] || "").toString().toLowerCase();
-      if (v.includes("ultra") || v.includes("max") || v.includes("plus")) return true;
-    }
-
-    try {
-      for (const store of [localStorage, sessionStorage]) {
-        for (let i = 0; i < store.length; i++) {
-          const key = store.key(i) || "";
-          const val = (store.getItem(key) || "").toLowerCase();
-          if (/(plan|tier|tarif|sub|premium|vip)/i.test(key)) {
-            if (val.includes("ultra") || val.includes("max") || val.includes("plus")) return true;
-            if (val.includes("standart") || val.includes("standard") || val.includes("free")) return false;
-          }
-        }
-      }
-    } catch (e) {}
-
-    // DOM dagi faol tarif belgisi
+    // DOM dagi tarif indikatorlari
     const badge = document.getElementById("plan-expiry-badge");
-    if (badge && /(ultra|max|plus)/i.test(badge.textContent || "")) return true;
+    const btxt = norm(badge?.textContent);
+    if (btxt.includes("ultra") || btxt.includes("max") || btxt.includes("plus")) return true;
 
-    return false;
-  }
+    const prog = document.getElementById("plan-token-progress-text");
+    const ptxt = norm(prog?.textContent);
+    if (ptxt.includes("25,000") || ptxt.includes("5,000")) return true;
 
-  function bindCliBox(box) {
-    if (!box || box.dataset.v4bound === "1") return;
-    box.dataset.v4bound = "1";
-
-    box.querySelectorAll(".vcli4-tab").forEach(btn => {
-      btn.addEventListener("click", () => {
-        box.querySelectorAll(".vcli4-tab").forEach(b => {
-          b.classList.remove("bg-[#D97757]", "text-white");
-          b.classList.add("bg-[#262624]", "text-[#9E9B93]");
-        });
-        btn.classList.remove("bg-[#262624]", "text-[#9E9B93]");
-        btn.classList.add("bg-[#D97757]", "text-white");
-        box.querySelectorAll(".vcli4-panel").forEach(p => p.classList.add("hidden"));
-        const panel = box.querySelector(`.vcli4-panel[data-vcli4-panel="${btn.dataset.vcli4}"]`);
-        if (panel) panel.classList.remove("hidden");
-      });
-    });
-
-    box.querySelectorAll(".vcli4-copy").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const code = btn.parentElement.querySelector("code")?.innerText || "";
-        try { await navigator.clipboard.writeText(code); } catch {}
-        const old = btn.innerText;
-        btn.innerText = "Nusxalandi ✓";
-        setTimeout(() => { btn.innerText = old; }, 1200);
-      });
-    });
-  }
-
-  // 1) Yulduzchani o'chirish
-  function removeGreetingStar() {
-    document.querySelectorAll("h1, h2, h3, div, span, p").forEach(el => {
-      const txt = (el.textContent || "").trim();
-      if (!/Xayrli\s+(tong|kun|kech)/i.test(txt) || txt.length > 180) return;
-
-      let row = el;
-      for (let d = 0; d < 3 && row.parentElement; d++) {
-        const pt = (row.parentElement.textContent || "").trim();
-        if (pt.length <= 200 && /Xayrli\s+(tong|kun|kech)/i.test(pt)) row = row.parentElement;
-        else break;
-      }
-      row.querySelectorAll("svg, i[data-lucide], i").forEach(icon => {
-        if (!icon.closest("button, a")) icon.remove();
-      });
-      const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-      let n;
-      while ((n = w.nextNode())) {
-        if (/[*✳✦✧★☆❋✱＊]/g.test(n.nodeValue)) {
-          n.nodeValue = n.nodeValue.replace(/[*✳✦✧★☆❋✱＊]/g, "").replace(/\s{2,}/g, " ");
-        }
-      }
-    });
-  }
-
-  // 2) 6 ta modelni o'chirish
-  function removeModels() {
-    document.querySelectorAll("div, button, li, a, section").forEach(el => {
-      if (el.dataset.v4removed === "1") return;
-      const txt = (el.textContent || "").trim();
-      if (txt.length < 12 || txt.length > 320) return;
-      if (!/\bSTANDART\b|\bMAX\b|\bULTRA\b/i.test(txt)) return;
-
-      const found = REMOVE_MODEL_NAMES.filter(name => txt.includes(name));
-      if (found.length !== 1) return;
-
-      let card = el;
-      while (card.parentElement && card.parentElement !== document.body) {
-        const pt = (card.parentElement.textContent || "").trim();
-        const pf = REMOVE_MODEL_NAMES.filter(name => pt.includes(name));
-        if (pf.length > 1 || pt.length > 360) break;
-        card = card.parentElement;
-      }
-      if (card && !card.querySelector("select, input")) {
-        card.style.setProperty("display", "none", "important");
-        card.setAttribute("aria-hidden", "true");
-        card.dataset.v4removed = "1";
-      }
-    });
-
-    document.querySelectorAll("select option").forEach(opt => {
-      const t = (opt.textContent || "").trim();
-      if (
-        REMOVE_MODEL_NAMES.some(n => t.includes(n)) ||
-        ["dev", "chat", "image", "video", "office", "social"].includes((opt.value || "").toLowerCase())
-      ) opt.remove();
-    });
-  }
-
-  // 3) Viero CLI + Sandbox + Terminal boshqaruvi
-  function manageCliAndCodeView() {
-    const premium = isPremiumTier();
-
-    // Viero CLI kartochkasini topish
-    let cliCard = null;
-    document.querySelectorAll("div, section").forEach(el => {
-      const t = el.textContent || "";
-      if (
-        t.includes("Viero CLI") &&
-        t.includes("Agent qobig'i") &&
-        !t.includes("Viero Live Code Sandbox") &&
-        t.length < 1200
-      ) {
-        if (!cliCard || el.textContent.length < cliCard.textContent.length) cliCard = el;
-      }
-    });
-
-    if (cliCard) {
-      // "O'rnatish" tugmasini faqat premiumda ko'rsatish
-      cliCard.querySelectorAll("button, a").forEach(btn => {
-        const bt = (btn.textContent || "").trim();
-        if (bt === "O'rnatish") {
-          if (premium) {
-            btn.style.removeProperty("display");
-            if (btn.dataset.v4modal !== "1") {
-              btn.dataset.v4modal = "1";
-              btn.addEventListener("click", (e) => {
-                e.preventDefault();
-                const m = document.getElementById("cli-install-modal");
-                if (m) {
-                  m.classList.remove("hidden");
-                  if (window.lucide) lucide.createIcons();
-                } else {
-                  const inline = cliCard.querySelector(".viero-cli-replaced");
-                  if (inline) inline.scrollIntoView({ behavior: "smooth", block: "center" });
-                }
-              });
-            }
-          } else {
-            btn.style.setProperty("display", "none", "important");
-          }
-        }
-      });
-
-      // Qulflangan ichki blok
-      const lockBoxes = Array.from(cliCard.querySelectorAll("div")).filter(d => {
-        const t = d.textContent || "";
-        return t.includes("Viero CLI faqat Max va Ultra tariflarda ishlaydi") && t.includes("Max ga o'tish");
-      });
-      lockBoxes.sort((a, b) => a.textContent.length - b.textContent.length);
-      const lockBox = lockBoxes[0];
-
-      if (!premium) {
-        if (lockBox) {
-          lockBox.style.removeProperty("display");
-          lockBox.removeAttribute("aria-hidden");
-        }
-        // Premiumda qo'shilgan inline blok bo'lsa, olib tashlash
-        cliCard.querySelectorAll(".viero-cli-replaced").forEach(x => x.remove());
-
-        // Badge QULFLANGAN bo'lib qolsin
-        cliCard.querySelectorAll("span, div").forEach(b => {
-          if (b.children.length <= 1 && (b.textContent || "").trim() === "O'RNATISH") {
-            b.textContent = "QULFLANGAN";
-            b.classList.remove("bg-emerald-500/20", "text-emerald-300");
-            b.classList.add("bg-[#D97757]/20", "text-[#D97757]");
-          }
-        });
-      } else {
-        // Max/Ultra: qulf blokni yashirish, badge'ni OCHIQ qilish, CLI o'rnatish blokini qo'shish
-        if (lockBox) {
-          lockBox.style.setProperty("display", "none", "important");
-          lockBox.setAttribute("aria-hidden", "true");
-        }
-        cliCard.querySelectorAll("span, div").forEach(b => {
-          if (b.children.length <= 1 && (b.textContent || "").trim() === "QULFLANGAN") {
-            b.textContent = "OCHIQ";
-            b.classList.remove("bg-[#D97757]/20", "text-[#D97757]");
-            b.classList.add("bg-emerald-500/20", "text-emerald-300");
-          }
-        });
-
-        if (!cliCard.querySelector(".viero-cli-replaced")) {
-          const wrap = document.createElement("div");
-          wrap.innerHTML = CLI_INSTALL_BOX;
-          const box = wrap.firstElementChild;
-          cliCard.appendChild(box);
-          bindCliBox(box);
-        }
-      }
-    }
-
-<!-- ==================== VIERO UI PATCH V5 START ==================== -->
-<script>
-(function () {
-  "use strict";
-  let isApplying = false;
-
-  const REMOVE_MODEL_NAMES = [
-    "Viero Dev", "Viero Chat", "Viero Image",
-    "Viero Video", "Office v1", "Social v1"
-  ];
-
-  const CLI_INSTALL_BOX = `
-    <div class="viero-cli-replaced mt-3 pt-3 border-t border-[#2E2E2B] space-y-3 text-xs">
-      <div class="flex flex-wrap gap-1.5">
-        <button type="button" class="vcli5-tab px-2.5 py-1 rounded-lg font-medium bg-[#D97757] text-white" data-vcli5="pip">pip (Python bor)</button>
-        <button type="button" class="vcli5-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli5="uv">uv (Python ham o'rnatiladi)</button>
-        <button type="button" class="vcli5-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli5="windows">Windows</button>
-        <button type="button" class="vcli5-tab px-2.5 py-1 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-vcli5="script">Skript</button>
-      </div>
-      <div class="vcli5-panel" data-vcli5-panel="pip">
-        <div class="text-[#9E9B93] mb-1">PyPI'dan:</div>
-        <div class="relative mb-2">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>pip install viero</code></pre>
-          <button type="button" class="vcli5-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-        <div class="text-[#9E9B93] mb-1">GitHub'dan:</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>pip install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></pre>
-          <button type="button" class="vcli5-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-      <div class="vcli5-panel hidden" data-vcli5-panel="uv">
-        <div class="text-[#9E9B93] mb-1">Linux / macOS:</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>curl -LsSf https://astral.sh/uv/install.sh | sh
-uv python install 3.11
-uv tool install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></pre>
-          <button type="button" class="vcli5-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-      <div class="vcli5-panel hidden" data-vcli5-panel="windows">
-        <div class="text-[#9E9B93] mb-1">Windows (PowerShell):</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-uv python install 3.11
-uv tool install "git+https://github.com/pythondevoloper/viero_ai1.git"</code></pre>
-          <button type="button" class="vcli5-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-      <div class="vcli5-panel hidden" data-vcli5-panel="script">
-        <div class="text-[#9E9B93] mb-1">Bir bosishli skript:</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>curl -fsSL https://raw.githubusercontent.com/pythondevoloper/viero_ai1/main/install.sh | bash</code></pre>
-          <button type="button" class="vcli5-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-      <div>
-        <div class="text-[#9E9B93] mb-1">Ishlatish:</div>
-        <div class="relative">
-          <pre class="bg-[#141413] border border-[#383834] rounded-xl p-2.5 pr-20 overflow-x-auto code-font text-[11px] text-[#ECEAE4]"><code>viero --version
-viero "Salom, sen kimsen?"
-viero -t max "Savol"
-viero -m</code></pre>
-          <button type="button" class="vcli5-copy absolute top-1.5 right-1.5 px-2 py-0.5 rounded-md bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[10px] text-[#ECEAE4]">Nusxalash</button>
-        </div>
-      </div>
-    </div>
-  `;
-
-  function isPremiumTier() {
-    if (typeof window.__vieroPremium === "boolean") return window.__vieroPremium;
-
-    // Global o'zgaruvchilar
-    ["currentPlan", "userPlan", "plan", "tier", "vieroTier", "activeTier", "userTier", "currentTier", "subscriptionPlan"].forEach(k => {
-      const v = (window[k] || "").toString().toLowerCase();
-      if (v.includes("ultra") || v.includes("max") || v.includes("plus")) window.__vieroDetectedPremium = true;
-    });
-    if (window.__vieroDetectedPremium) return true;
-
-    // Storage ichidagi barcha qiymatlarni ko'rish
+    // LocalStorage / SessionStorage
     try {
       for (const store of [localStorage, sessionStorage]) {
         for (let i = 0; i < store.length; i++) {
-          const key = store.key(i) || "";
-          const val = (store.getItem(key) || "").toLowerCase();
-          if (/(ultra|"max"|'max'|plus|premium|vip)/i.test(val) &&
-              /(plan|tier|tarif|sub|user|viero|profile|account)/i.test(key + " " + val)) {
+          const k = norm(store.key(i));
+          const v = norm(store.getItem(store.key(i)));
+          if ((k.includes("plan") || k.includes("tier") || k.includes("tarif") || k.includes("vip")) &&
+              (v.includes("ultra") || v.includes("max") || v.includes("plus"))) {
             return true;
           }
         }
       }
     } catch (e) {}
 
-    // DOM dagi faol tarif belgisi
-    const badge = document.getElementById("plan-expiry-badge");
-    if (badge && /(ultra|max|plus)/i.test(badge.textContent || "")) return true;
+    // Global o'zgaruvchilar
+    const globals = ["currentPlan", "userPlan", "plan", "tier", "vieroTier", "activeTier", "userTier", "currentTier"];
+    for (const k of globals) {
+      const v = norm(window[k]);
+      if (v.includes("ultra") || v.includes("max") || v.includes("plus")) return true;
+    }
 
-    const prog = document.getElementById("plan-token-progress-text");
-    if (prog && /(25,000|5,000)/.test(prog.textContent || "")) return true;
+    // Faol tarif kartochkasi / tugmasi belgisi
+    const activePlan = document.querySelector('[data-plan].active, [data-plan].selected, .plan-card.active');
+    if (activePlan) {
+      const p = norm(activePlan.dataset.plan || activePlan.textContent);
+      if (p.includes("ultra") || p.includes("max") || p.includes("plus")) return true;
+    }
 
     return false;
   }
 
   function bindCliBox(box) {
-    if (!box || box.dataset.v5bound === "1") return;
-    box.dataset.v5bound = "1";
-    box.querySelectorAll(".vcli5-tab").forEach(btn => {
+    if (!box || box.dataset.v6bound === "1") return;
+    box.dataset.v6bound = "1";
+    box.querySelectorAll(".vcli6-tab").forEach(btn => {
       btn.addEventListener("click", () => {
-        box.querySelectorAll(".vcli5-tab").forEach(b => {
+        box.querySelectorAll(".vcli6-tab").forEach(b => {
           b.classList.remove("bg-[#D97757]", "text-white");
           b.classList.add("bg-[#262624]", "text-[#9E9B93]");
         });
         btn.classList.remove("bg-[#262624]", "text-[#9E9B93]");
         btn.classList.add("bg-[#D97757]", "text-white");
-        box.querySelectorAll(".vcli5-panel").forEach(p => p.classList.add("hidden"));
-        const panel = box.querySelector(`.vcli5-panel[data-vcli5-panel="${btn.dataset.vcli5}"]`);
+        box.querySelectorAll(".vcli6-panel").forEach(p => p.classList.add("hidden"));
+        const panel = box.querySelector(`.vcli6-panel[data-vcli6-panel="${btn.dataset.vcli6}"]`);
         if (panel) panel.classList.remove("hidden");
       });
     });
-    box.querySelectorAll(".vcli5-copy").forEach(btn => {
+    box.querySelectorAll(".vcli6-copy").forEach(btn => {
       btn.addEventListener("click", async () => {
         const code = btn.parentElement.querySelector("code")?.innerText || "";
         try { await navigator.clipboard.writeText(code); } catch {}
@@ -13756,12 +13306,12 @@ viero -m</code></pre>
 
   function removeGreetingStar() {
     document.querySelectorAll("h1, h2, h3, div, span, p").forEach(el => {
-      const txt = (el.textContent || "").trim();
-      if (!/Xayrli\s+(tong|kun|kech)/i.test(txt) || txt.length > 180) return;
+      const txt = norm(el.textContent);
+      if (!/xayrli\s+(tong|kun|kech)/.test(txt) || txt.length > 180) return;
       let row = el;
       for (let d = 0; d < 3 && row.parentElement; d++) {
-        const pt = (row.parentElement.textContent || "").trim();
-        if (pt.length <= 200 && /Xayrli\s+(tong|kun|kech)/i.test(pt)) row = row.parentElement;
+        const pt = norm(row.parentElement.textContent);
+        if (pt.length <= 200 && /xayrli\s+(tong|kun|kech)/.test(pt)) row = row.parentElement;
         else break;
       }
       row.querySelectorAll("svg, i[data-lucide], i").forEach(icon => {
@@ -13779,29 +13329,31 @@ viero -m</code></pre>
 
   function removeModels() {
     document.querySelectorAll("div, button, li, a, section").forEach(el => {
-      if (el.dataset.v5removed === "1") return;
-      const txt = (el.textContent || "").trim();
-      if (txt.length < 12 || txt.length > 320) return;
-      if (!/\bSTANDART\b|\bMAX\b|\bULTRA\b/i.test(txt)) return;
+      if (el.dataset.v6removed === "1") return;
+      const txt = norm(el.textContent);
+      if (txt.length < 12 || txt.length > 340) return;
+      if (!/\bstandart\b|\bmax\b|\bultra\b/i.test(txt)) return;
       const found = REMOVE_MODEL_NAMES.filter(name => txt.includes(name));
       if (found.length !== 1) return;
+
       let card = el;
       while (card.parentElement && card.parentElement !== document.body) {
-        const pt = (card.parentElement.textContent || "").trim();
+        const pt = norm(card.parentElement.textContent);
         const pf = REMOVE_MODEL_NAMES.filter(name => pt.includes(name));
-        if (pf.length > 1 || pt.length > 360) break;
+        if (pf.length > 1 || pt.length > 380) break;
         card = card.parentElement;
       }
       if (card && !card.querySelector("select, input")) {
         card.style.setProperty("display", "none", "important");
         card.setAttribute("aria-hidden", "true");
-        card.dataset.v5removed = "1";
+        card.dataset.v6removed = "1";
       }
     });
+
     document.querySelectorAll("select option").forEach(opt => {
-      const t = (opt.textContent || "").trim();
+      const t = norm(opt.textContent);
       if (REMOVE_MODEL_NAMES.some(n => t.includes(n)) ||
-          ["dev", "chat", "image", "video", "office", "social"].includes((opt.value || "").toLowerCase())) {
+          ["dev", "chat", "image", "video", "office", "social"].includes(norm(opt.value))) {
         opt.remove();
       }
     });
@@ -13810,25 +13362,26 @@ viero -m</code></pre>
   function manageCliAndCodeView() {
     const premium = isPremiumTier();
 
-    // Viero CLI kartochkasini topish
+    // 1) Viero CLI kartochkasini norm() bilan topish
     let cliCard = null;
     document.querySelectorAll("div, section").forEach(el => {
-      const t = el.textContent || "";
-      if (t.includes("Viero CLI") && t.includes("Agent qobig'i") &&
-          !t.includes("Viero Live Code Sandbox") && t.length < 1500) {
+      const t = norm(el.textContent);
+      if (t.includes("viero cli") && t.includes("agent qobig") &&
+          !t.includes("viero live code sandbox") && t.length < 1500) {
         if (!cliCard || el.textContent.length < cliCard.textContent.length) cliCard = el;
       }
     });
 
     if (cliCard) {
-      // O'rnatish tugmasi: premiumda ko'rinadi, standartda yashirin
+      // "O'rnatish" / "O‘rnatish" tugmasini topish
       cliCard.querySelectorAll("button, a").forEach(btn => {
-        const bt = (btn.textContent || "").trim();
-        if (bt === "O'rnatish") {
+        const bt = norm(btn.textContent).replace(/[^a-z]/g, "");
+        if (bt === "ornatish") {
           if (premium) {
             btn.style.removeProperty("display");
-            if (btn.dataset.v5modal !== "1") {
-              btn.dataset.v5modal = "1";
+            btn.removeAttribute("aria-hidden");
+            if (btn.dataset.v6modal !== "1") {
+              btn.dataset.v6modal = "1";
               btn.addEventListener("click", (e) => {
                 e.preventDefault();
                 const m = document.getElementById("cli-install-modal");
@@ -13848,45 +13401,48 @@ viero -m</code></pre>
         }
       });
 
-      // Qulf blokini topish
+      // Qulf blokini topish (norm bilan)
       const lockBoxes = Array.from(cliCard.querySelectorAll("div")).filter(d => {
-        const t = d.textContent || "";
-        return t.includes("Viero CLI faqat Max va Ultra tariflarda ishlaydi") && t.includes("Max ga o'tish");
+        const t = norm(d.textContent);
+        return t.includes("viero cli faqat max va ultra tariflarda ishlaydi") &&
+               t.includes("max ga o'tish");
       });
       lockBoxes.sort((a, b) => a.textContent.length - b.textContent.length);
       const lockBox = lockBoxes[0];
 
       if (!premium) {
-        // Standart: qulf blok ko'rinadi, inline CLI o'rnatish yo'q
+        // STANDART: faqat qulf kartochkasi qoladi
         if (lockBox) {
           lockBox.style.removeProperty("display");
           lockBox.removeAttribute("aria-hidden");
         }
         cliCard.querySelectorAll(".viero-cli-replaced").forEach(x => x.remove());
 
-        // Badge QULFLANGAN bo'lib qoladi
-        cliCard.querySelectorAll("span, div").forEach(b => {
-          const bt = (b.textContent || "").trim();
-          if (bt === "O'RNATISH" || bt === "OCHIQ") {
-            b.textContent = "QULFLANGAN";
-            b.classList.remove("bg-emerald-500/20", "text-emerald-300");
-            b.classList.add("bg-[#D97757]/20", "text-[#D97757]");
+        cliCard.querySelectorAll("span, div, p").forEach(b => {
+          const bt = norm(b.textContent);
+          if (bt === "ornatish" || bt === "ochiq") {
+            if (b.children.length <= 1 && b.tagName !== "BUTTON") {
+              b.textContent = "QULFLANGAN";
+              b.classList.remove("bg-emerald-500/20", "text-emerald-300");
+              b.classList.add("bg-[#D97757]/20", "text-[#D97757]");
+            }
           }
         });
       } else {
-        // Max/Ultra: qulf yashirin, badge OCHIQ, inline CLI o'rnatish qo'shiladi
+        // MAX / ULTRA: qulf yashirin, CLI o'rnatish chiqadi
         if (lockBox) {
           lockBox.style.setProperty("display", "none", "important");
           lockBox.setAttribute("aria-hidden", "true");
         }
-        cliCard.querySelectorAll("span, div").forEach(b => {
-          const bt = (b.textContent || "").trim();
-          if (bt === "QULFLANGAN") {
+        cliCard.querySelectorAll("span, div, p").forEach(b => {
+          const bt = norm(b.textContent);
+          if (bt === "qulflangan" && b.children.length <= 1) {
             b.textContent = "OCHIQ";
             b.classList.remove("bg-[#D97757]/20", "text-[#D97757]");
             b.classList.add("bg-emerald-500/20", "text-emerald-300");
           }
         });
+
         if (!cliCard.querySelector(".viero-cli-replaced")) {
           const wrap = document.createElement("div");
           wrap.innerHTML = CLI_INSTALL_BOX;
@@ -13897,13 +13453,13 @@ viero -m</code></pre>
       }
     }
 
-    // Sandbox, 4 karta va Terminal bo'limlari
+    // 2) Sandbox / 4 karta / Terminal bo'limlari
     const codeTargets = [];
     document.querySelectorAll("div, section").forEach(el => {
-      const t = el.textContent || "";
-      if ((t.includes("Viero Live Code Sandbox") && t.length < 5000) ||
-          (t.includes("Terminal / Windows CMD buyruqlari") && t.length < 5000) ||
-          (t.includes("WordTokenizer") && t.includes("Causal Attention") && t.includes("AdamW") && t.length < 2500)) {
+      const t = norm(el.textContent);
+      if ((t.includes("viero live code sandbox") && t.length < 6000) ||
+          (t.includes("terminal / windows cmd buyruqlari") && t.length < 6000) ||
+          (t.includes("wordtokenizer") && t.includes("causal attention") && t.includes("adamw") && t.length < 3000)) {
         codeTargets.push(el);
       }
     });
@@ -13932,17 +13488,6 @@ viero -m</code></pre>
   }
 
   function init() {
-    // Tarif almashtirilganda darhol qayta tekshirish
-    ["plus", "ultra", "standart", "max"].forEach(plan => {
-      document.querySelectorAll(`[data-plan="${plan}"]`).forEach(btn => {
-        btn.addEventListener("click", () => {
-          try { localStorage.setItem("viero_active_plan", plan); } catch (e) {}
-          window.__vieroPremium = (plan === "plus" || plan === "ultra" || plan === "max");
-          setTimeout(applyAll, 200);
-        });
-      });
-    });
-
     applyAll();
     let timer = null;
     const obs = new MutationObserver(() => {
@@ -13961,6 +13506,6 @@ viero -m</code></pre>
   }
 })();
 </script>
-<!-- ==================== VIERO UI PATCH V5 END ==================== -->
+<!-- ==================== VIERO UI PATCH V6 END ==================== -->
 </body>
 </html>
