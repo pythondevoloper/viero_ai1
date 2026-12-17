@@ -112,13 +112,20 @@ jobs:
           VIERO_ADMIN_PIN: ${{ secrets.VIERO_ADMIN_PIN }}
         run: |
           nohup python viero_backend.py > backend.log 2>&1 &
-          for i in $(seq 1 60); do
+          READY=0
+          for i in $(seq 1 30); do
             if curl -fsS "http://127.0.0.1:${LOCAL_PORT}/health" >/dev/null 2>&1; then
               echo "Backend tayyor"
+              READY=1
               break
             fi
             sleep 2
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "XATO: viero_backend.py ishga tushmadi!"
+            cat backend.log || true
+            exit 1
+          fi
 
       - name: Tunnel (Cloudflare Quick Tunnel)
         id: tunnel
@@ -150,7 +157,7 @@ jobs:
                 break
               fi
 
-              URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' tunnel.log | head -1 || true)
+           URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' tunnel.log | head -1 || true)
               if [ -n "$URL" ]; then
                 echo "URL topildi: $URL"
                 sleep 12
