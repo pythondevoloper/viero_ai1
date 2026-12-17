@@ -27,10 +27,10 @@ jobs:
       matrix:
         include:
           - tier: standart
-            model: "qwen2.5:1.5b"
+            model: "qwen2.5-coder:3b"
             delay: 0
           - tier: max
-            model: "qwen2.5-coder:3b"
+            model: "qwen2.5-coder:7b"
             delay: 45
           - tier: ultra
             model: "qwen2.5-coder:7b"
@@ -94,8 +94,8 @@ jobs:
           VIERO_TIER: ${{ matrix.tier }}
           LOCAL_PORT: ${{ env.LOCAL_PORT }}
           OLLAMA_MODEL: ${{ matrix.model }}
-          OLLAMA_MODEL_STANDART: qwen2.5:1.5b
-          OLLAMA_MODEL_MAX: qwen2.5-coder:3b
+          OLLAMA_MODEL_STANDART: qwen2.5-coder:3b
+          OLLAMA_MODEL_MAX: qwen2.5-coder:7b
           OLLAMA_MODEL_ULTRA: qwen2.5-coder:7b
           OLLAMA_URL: http://127.0.0.1:11434
           OLLAMA_KEEP_ALIVE: 30m
@@ -104,6 +104,8 @@ jobs:
           OLLAMA_FLASH_ATTENTION: "1"
           VIERO_USE_GITHUB_TUNNEL: "0"
           LLM_TIMEOUT: "600"
+          NUM_CTX: "2048"
+          NUM_PREDICT: "512"
           ADMIN_PASSWORD_HASH: ${{ secrets.ADMIN_PASSWORD_HASH }}
           VIERO_SECRET: ${{ secrets.VIERO_SECRET }}
           VIERO_ADMIN_PIN: ${{ secrets.VIERO_ADMIN_PIN }}
