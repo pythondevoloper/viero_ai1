@@ -13157,7 +13157,7 @@ TELEGRAM_BOT_TOKEN=
 </script>
 
 
-<!-- ==================== VIERO V8 PATCH START ==================== -->
+<!-- ==================== VIERO V8.1 PATCH START ==================== -->
 <style>
   .v8-force-hidden { display: none !important; }
 </style>
@@ -13166,82 +13166,40 @@ TELEGRAM_BOT_TOKEN=
   "use strict";
   let isApplying = false;
 
-  // 3 ta yangi model (GitHub Actions / Ollama modellariga bog'langan)
   const V8_MODELS = {
-    neon: {
-      id: "neon",
-      name: "Neon 1.1",
-      tier: "standart",
-      tierLabel: "Standart",
-      ollama: "qwen3:4b",
-      urlFile: "url_standart.txt",
-      desc: "Standart tarif — tezkor model (qwen3:4b)"
-    },
-    vortex: {
-      id: "vortex",
-      name: "Vortex 1.1",
-      tier: "max",
-      tierLabel: "Max",
-      ollama: "qwen2.5-coder:7b",
-      urlFile: "url_max.txt",
-      desc: "Max tarif — kuchli kod modeli (qwen2.5-coder:7b)"
-    },
-    helium: {
-      id: "helium",
-      name: "Helium 1.1",
-      tier: "ultra",
-      tierLabel: "Ultra",
-      ollama: "deepseek-r1:8b",
-      urlFile: "url_ultra.txt",
-      desc: "Ultra tarif — chuqur fikrlash modeli (deepseek-r1:8b)"
-    }
+    neon:   { id: "neon",   name: "Neon 1.1",   tier: "standart", tierLabel: "Standart", ollama: "qwen3:4b",         urlFile: "url_standart.txt" },
+    vortex: { id: "vortex", name: "Vortex 1.1", tier: "max",      tierLabel: "Max",      ollama: "qwen2.5-coder:7b", urlFile: "url_max.txt" },
+    helium: { id: "helium", name: "Helium 1.1", tier: "ultra",    tierLabel: "Ultra",    ollama: "deepseek-r1:8b",   urlFile: "url_ultra.txt" }
   };
 
-  // O'chiriladigan eski modellar
-  const OLD_MODELS = [
-    "viero dev", "viero chat", "viero image",
-    "viero video", "office v1", "social v1"
-  ];
-
+  const OLD_MODELS = ["auto v1", "viero dev", "dev v1", "viero chat", "viero image", "viero video", "office v1", "social v1"];
   const GITHUB_RAW = "https://raw.githubusercontent.com/pythondevoloper/viero_ai1/main/";
 
   function norm(s) {
-    return (s || "")
-      .toString()
-      .replace(/[‘’`´ʻʼ']/g, "'")
-      .replace(/\s+/g, " ")
-      .trim()
-      .toLowerCase();
+    return (s || "").toString().replace(/[‘’`´ʻʼ']/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
   }
 
   function getCurrentTier() {
     try {
-      const saved = norm(
-        localStorage.getItem("viero_plan") ||
-        localStorage.getItem("plan") ||
-        localStorage.getItem("tarif") ||
-        ""
-      );
+      const saved = norm(localStorage.getItem("viero_plan") || localStorage.getItem("plan") || "");
       if (saved.includes("ultra")) return "ultra";
       if (saved.includes("max") || saved.includes("plus")) return "max";
     } catch (e) {}
-
     const badge = document.getElementById("plan-expiry-badge");
     const bt = norm(badge && badge.textContent);
     if (bt.includes("ultra")) return "ultra";
     if (bt.includes("max") || bt.includes("plus")) return "max";
-
     const prog = norm(document.getElementById("plan-token-progress-text")?.textContent);
     if (prog.includes("25,000")) return "ultra";
     if (prog.includes("5,000")) return "max";
-
-    const activeCard = document.querySelector(".plan-card.active, [data-plan].active, [data-plan].selected");
-    if (activeCard) {
-      const p = norm(activeCard.dataset.plan || activeCard.textContent);
-      if (p.includes("ultra")) return "ultra";
-      if (p.includes("max") || p.includes("plus")) return "max";
-    }
     return "standart";
+  }
+
+  function getSelectedModel() {
+    const t = getCurrentTier();
+    if (t === "ultra") return V8_MODELS.helium;
+    if (t === "max") return V8_MODELS.vortex;
+    return V8_MODELS.neon;
   }
 
   function isPremiumTier() {
@@ -13249,86 +13207,47 @@ TELEGRAM_BOT_TOKEN=
     return t === "max" || t === "ultra";
   }
 
-  function getModelForTier(tier) {
-    if (tier === "ultra") return V8_MODELS.helium;
-    if (tier === "max") return V8_MODELS.vortex;
-    return V8_MODELS.neon;
-  }
-
-  function getSelectedModel() {
-    return getModelForTier(getCurrentTier());
-  }
-
-  function showToast(msg) {
-    const t = document.getElementById("toast");
-    const m = document.getElementById("toast-msg");
-    if (!t || !m) return;
-    m.textContent = msg;
-    t.classList.remove("hidden");
-    t.classList.add("flex");
-    clearTimeout(window.__v8ToastTimer);
-    window.__v8ToastTimer = setTimeout(() => {
-      t.classList.add("hidden");
-      t.classList.remove("flex");
-    }, 2400);
-  }
-
-  // 1) "Xayrli tong" oldidagi yulduzchani o'chirish
+  // 1) "Xayrli tong" oldidagi yulduzchani olib tashlash
   function removeGreetingStar() {
     document.querySelectorAll("h1, h2, h3, div, span, p").forEach(el => {
       const txt = norm(el.textContent);
       if (!/xayrli\s+(tong|kun|kech)/.test(txt) || txt.length > 180) return;
-
       let row = el;
       for (let d = 0; d < 2 && row.parentElement; d++) {
         const pt = norm(row.parentElement.textContent);
         if (pt.length <= 200 && /xayrli\s+(tong|kun|kech)/.test(pt)) row = row.parentElement;
         else break;
       }
-
       row.querySelectorAll("svg, i[data-lucide]").forEach(icon => {
         if (!icon.closest("button, a")) icon.remove();
       });
-
       const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
         if (/[*✳✦✧★☆❋✱＊]/g.test(node.nodeValue)) {
-          node.nodeValue = node.nodeValue
-            .replace(/[*✳✦✧★☆❋✱＊]/g, "")
-            .replace(/\s{2,}/g, " ");
+          node.nodeValue = node.nodeValue.replace(/[*✳✦✧★☆❋✱＊]/g, "").replace(/\s{2,}/g, " ");
         }
       }
     });
   }
 
-  // 2) Auto v1 + eski 6 ta modelni o'chirish va 3 ta yangi modelni qo'shish
+  // 2) Auto v1 / eski modellarni o'chirish va Neon / Vortex / Helium qo'shish
   function patchModelsUI() {
-    // Select ichidagi Auto v1 va eski modellarni almashtirish
     document.querySelectorAll("select").forEach(sel => {
       const id = sel.id || "";
-      const isModelSelect =
-        id === "setting-default-model" ||
-        id === "calc-model" ||
+      const isModelSelect = id === "setting-default-model" || id === "calc-model" ||
         Array.from(sel.options).some(o => /auto v1|dev v1|vortex|neon|helium/i.test(o.textContent || ""));
-
       if (!isModelSelect) return;
 
       sel.querySelectorAll("option").forEach(opt => {
-        const ot = norm(opt.textContent);
-        const ov = norm(opt.value);
-        if (
-          ot.includes("auto v1") ||
-          ov === "auto" ||
-          OLD_MODELS.some(n => ot.includes(n)) ||
-          ["dev", "chat", "image", "video", "office", "social"].includes(ov)
-        ) {
+        const ot = norm(opt.textContent), ov = norm(opt.value);
+        if (ot.includes("auto v1") || ov === "auto" || OLD_MODELS.some(n => ot.includes(n)) ||
+            ["dev", "chat", "image", "video", "office", "social"].includes(ov)) {
           opt.remove();
         }
       });
 
-      const hasNew = Array.from(sel.options).some(o => (o.value || "").startsWith("neon"));
-      if (!hasNew) {
+      if (!Array.from(sel.options).some(o => (o.value || "").startsWith("neon"))) {
         Object.values(V8_MODELS).forEach(m => {
           const opt = document.createElement("option");
           opt.value = m.id + "_1_1";
@@ -13336,37 +13255,32 @@ TELEGRAM_BOT_TOKEN=
           sel.appendChild(opt);
         });
       }
-
       const active = getSelectedModel();
-      const matchOpt = Array.from(sel.options).find(o => (o.value || "").startsWith(active.id));
-      if (matchOpt) sel.value = matchOpt.value;
+      const match = Array.from(sel.options).find(o => (o.value || "").startsWith(active.id));
+      if (match) sel.value = match.value;
     });
 
-    // Auto v1 kartochkalari/menyularini o'chirish
     document.querySelectorAll("button, div, li, label, a").forEach(el => {
-      if (el.dataset.v8AutoHidden === "1") return;
+      if (el.dataset.v81AutoHidden === "1") return;
       const t = norm(el.textContent);
-      if (t.length < 240 && (t.startsWith("auto v1") || t.includes("matn, rasm yoki videoni avtomatik tanlaydi"))) {
+      if (t.length < 260 && (t.startsWith("auto v1") || t.includes("matn, rasm yoki videoni avtomatik tanlaydi") || t === "viero dev")) {
         const card = el.closest("button, li, div[class*='rounded'], div[class*='border']") || el;
         if (card && card !== document.body && !card.querySelector("textarea, input[type='password']")) {
           card.classList.add("v8-force-hidden");
           card.style.setProperty("display", "none", "important");
-          card.dataset.v8AutoHidden = "1";
+          card.dataset.v81AutoHidden = "1";
         }
       }
     });
 
-    // Eski 6 ta model kartochkalarini o'chirish
-    let firstOldContainer = null;
+    let container = null;
     document.querySelectorAll("div, button, li, a, section").forEach(el => {
-      if (el.dataset.v8OldHidden === "1") return;
+      if (el.dataset.v81OldHidden === "1") return;
       const txt = norm(el.textContent);
-      if (txt.length < 12 || txt.length > 320) return;
+      if (txt.length < 10 || txt.length > 320) return;
       if (!/\bstandart\b|\bmax\b|\bultra\b/i.test(txt)) return;
-
-      const found = OLD_MODELS.filter(name => txt.includes(name));
+      const found = OLD_MODELS.filter(n => txt.includes(n));
       if (found.length !== 1) return;
-
       let card = el;
       while (card.parentElement && card.parentElement !== document.body) {
         const pt = norm(card.parentElement.textContent);
@@ -13374,173 +13288,101 @@ TELEGRAM_BOT_TOKEN=
         if (pf.length > 1 || pt.length > 340) break;
         card = card.parentElement;
       }
-
       if (card && card !== document.body && !card.querySelector("textarea, input[type='password']")) {
-        if (!firstOldContainer && card.parentElement) firstOldContainer = card.parentElement;
+        if (!container && card.parentElement) container = card.parentElement;
         card.classList.add("v8-force-hidden");
         card.style.setProperty("display", "none", "important");
-        card.dataset.v8OldHidden = "1";
+        card.dataset.v81OldHidden = "1";
       }
     });
 
-    // 3 ta yangi model kartochkasini o'sha ro'yxatga qo'shish
-    if (firstOldContainer && !firstOldContainer.querySelector(".v8-models-injected")) {
+    if (container && !container.querySelector(".v81-models-injected")) {
       const wrap = document.createElement("div");
-      wrap.className = "v8-models-injected grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full";
+      wrap.className = "v81-models-injected grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full";
       const activeTier = getCurrentTier();
-
       Object.values(V8_MODELS).forEach(m => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className =
-          "text-left p-3 rounded-xl border transition-colors " +
-          (m.tier === activeTier
-            ? "bg-[#262624] border-[#D97757]"
-            : "bg-[#1F1F1D] border-[#32322E] hover:border-[#D97757]/50");
-
-        btn.innerHTML =
-          `<div class="flex items-center justify-between gap-2">
-             <span class="text-xs font-semibold text-[#ECEAE4]">${m.name}</span>
-             <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#D97757]/20 text-[#D97757]">${m.tierLabel}</span>
-           </div>
-           <div class="text-[11px] text-[#9E9B93] mt-1">${m.desc}</div>`;
-
+        btn.className = "text-left p-3 rounded-xl border transition-colors " +
+          (m.tier === activeTier ? "bg-[#262624] border-[#D97757]" : "bg-[#1F1F1D] border-[#32322E] hover:border-[#D97757]/50");
+        btn.innerHTML = `<div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-[#ECEAE4]">${m.name}</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#D97757]/20 text-[#D97757]">${m.tierLabel}</span>
+        </div>
+        <div class="text-[11px] text-[#9E9B93] mt-1">${m.tierLabel} — ${m.ollama}</div>`;
         btn.addEventListener("click", () => {
           try { localStorage.setItem("viero_selected_model", m.id); } catch (e) {}
-          showToast(m.name + " tanlandi");
           patchModelsUI();
         });
         wrap.appendChild(btn);
       });
-
-      firstOldContainer.appendChild(wrap);
+      container.appendChild(wrap);
     }
   }
 
-  // 3) Code & CLI / Sandbox / 4 karta / Terminal boshqaruvi
-  function patchCliAndCodeSections() {
+  // 3) CLI / Sandbox / Terminal (Standartda yopiq, Max/Ultra da ochiq)
+  function patchCliSections() {
     const premium = isPremiumTier();
-
-    // Viero CLI kartochkasini topish
     let cliCard = null;
     document.querySelectorAll("div, section").forEach(el => {
       if (el === document.body || el.id === "sidebar" || el.tagName === "MAIN") return;
       const t = norm(el.textContent);
-      if (
-        t.includes("viero cli") &&
-        t.includes("agent qobig") &&
-        !t.includes("viero live code sandbox") &&
-        t.length < 1500
-      ) {
+      if (t.includes("viero cli") && t.includes("agent qobig") && !t.includes("viero live code sandbox") && t.length < 1500) {
         if (!cliCard || el.textContent.length < cliCard.textContent.length) cliCard = el;
       }
     });
 
     if (cliCard) {
-      // "O'rnatish" tugmasi faqat Max/Ultra da ko'rinadi
       cliCard.querySelectorAll("button, a").forEach(btn => {
         const bt = norm(btn.textContent).replace(/[^a-z]/g, "");
         if (bt === "ornatish") {
           if (premium) {
             btn.classList.remove("v8-force-hidden");
             btn.style.removeProperty("display");
-            btn.removeAttribute("aria-hidden");
-            if (btn.dataset.v8Bound !== "1") {
-              btn.dataset.v8Bound = "1";
-              btn.addEventListener("click", (e) => {
-                e.preventDefault();
-                const m = document.getElementById("cli-install-modal");
-                if (m) {
-                  m.classList.remove("hidden");
-                  if (window.lucide) lucide.createIcons();
-                }
-              });
-            }
           } else {
             btn.classList.add("v8-force-hidden");
             btn.style.setProperty("display", "none", "important");
-            btn.setAttribute("aria-hidden", "true");
           }
         }
       });
 
-      // Qulf blokini topish
       const lockBoxes = Array.from(cliCard.querySelectorAll("div")).filter(d => {
         const t = norm(d.textContent);
         return t.includes("viero cli faqat max va ultra tariflarda ishlaydi") && t.includes("max ga o'tish");
       });
       lockBoxes.sort((a, b) => a.textContent.length - b.textContent.length);
-      const lockBox = lockBoxes[0];
-
-      if (lockBox) {
+      if (lockBoxes[0]) {
         if (premium) {
-          lockBox.classList.add("v8-force-hidden");
-          lockBox.style.setProperty("display", "none", "important");
-          lockBox.setAttribute("aria-hidden", "true");
+          lockBoxes[0].classList.add("v8-force-hidden");
+          lockBoxes[0].style.setProperty("display", "none", "important");
         } else {
-          lockBox.classList.remove("v8-force-hidden");
-          lockBox.style.removeProperty("display");
-          lockBox.removeAttribute("aria-hidden");
+          lockBoxes[0].classList.remove("v8-force-hidden");
+          lockBoxes[0].style.removeProperty("display");
         }
       }
-
-      // Badge matnini o'zgartirish
-      cliCard.querySelectorAll("span, div").forEach(b => {
-        if (b.children.length <= 1) {
-          const bt = norm(b.textContent);
-          if (!premium && bt === "ochiq") {
-            b.textContent = "QULFLANGAN";
-            b.classList.remove("bg-emerald-500/20", "text-emerald-300");
-            b.classList.add("bg-[#D97757]/20", "text-[#D97757]");
-          } else if (premium && bt === "qulflangan") {
-            b.textContent = "OCHIQ";
-            b.classList.remove("bg-[#D97757]/20", "text-[#D97757]");
-            b.classList.add("bg-emerald-500/20", "text-emerald-300");
-          }
-        }
-      });
     }
 
-    // Sandbox, 4 karta va Terminal / Windows CMD bo'limlari
     document.querySelectorAll("section, div").forEach(el => {
       if (el === document.body || el.tagName === "MAIN" || el.id === "sidebar") return;
       if (el.querySelector("#chat-form, #chat-messages, #sidebar, #settings-modal")) return;
-
       const t = norm(el.textContent);
-      const isSandbox =
-        t.includes("viero live code sandbox") &&
-        !t.includes("viero cli") &&
-        t.length < 4500;
-
-      const isCards =
-        t.includes("wordtokenizer") &&
-        t.includes("causal attention") &&
-        t.includes("adamw") &&
-        !t.includes("viero live code sandbox") &&
-        t.length < 2500;
-
-      const isTerminal =
-        t.includes("terminal / windows cmd buyruqlari") &&
-        !t.includes("viero cli") &&
-        !t.includes("viero live code sandbox") &&
-        t.length < 4500;
-
+      const isSandbox = t.includes("viero live code sandbox") && !t.includes("viero cli") && t.length < 4500;
+      const isCards = t.includes("wordtokenizer") && t.includes("causal attention") && t.includes("adamw") && !t.includes("viero live code sandbox") && t.length < 2500;
+      const isTerminal = t.includes("terminal / windows cmd buyruqlari") && !t.includes("viero cli") && !t.includes("viero live code sandbox") && t.length < 4500;
       if (isSandbox || isCards || isTerminal) {
         if (premium) {
           el.classList.remove("v8-force-hidden");
           el.style.removeProperty("display");
-          el.removeAttribute("aria-hidden");
         } else {
           el.classList.add("v8-force-hidden");
           el.style.setProperty("display", "none", "important");
-          el.setAttribute("aria-hidden", "true");
         }
       }
     });
   }
 
-  // 4) GitHub Actions tunnellarini aniqlash
-  async function resolveTunnel(model) {
+  // 4) GitHub Actions tunnel URL ini olish
+  async function resolveTunnelUrl(model) {
     for (const f of [model.urlFile, "current_url.txt"]) {
       try {
         const r = await fetch(GITHUB_RAW + f + "?t=" + Date.now());
@@ -13554,12 +13396,12 @@ TELEGRAM_BOT_TOKEN=
     return null;
   }
 
-  // 5) Global so'rov funksiyasi
-  window.vieroAskV8 = async function (prompt, system) {
+  // 5) Jonli modelga so'rov
+  async function askLiveModel(prompt, system) {
     const model = getSelectedModel();
     const apiBase = (window.VIERO_API_BASE || "").replace(/\/$/, "");
 
-    // 1) Backend orqali
+    // A) Backend orqali
     try {
       const res = await fetch((apiBase || "") + "/api/generate", {
         method: "POST",
@@ -13567,86 +13409,62 @@ TELEGRAM_BOT_TOKEN=
         body: JSON.stringify({
           model: model.name,
           tier: model.tier,
-          prompt: prompt,
+          prompt,
           system: system || "Sen Viero AI yordamchisisan. O'zbek tilida aniq va qisqa javob ber.",
           stream: false
         })
       });
       if (res.ok) {
         const data = await res.json();
-        if (data && data.response) return data.response;
+        const text = data.response || data.reply || data.message || data.text;
+        if (text && text.trim()) return { text, model, source: "backend" };
       }
     } catch (e) {}
 
-    // 2) To'g'ridan-to'g'ri GitHub Actions tunneliga
-    const tunnel = await resolveTunnel(model);
+    // B) To'g'ridan-to'g'ri GitHub Actions tunneliga
+    const tunnel = await resolveTunnelUrl(model);
     if (tunnel) {
-      const r2 = await fetch(tunnel + "/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: model.ollama,
-          prompt: prompt,
-          system: system || "",
-          stream: false
-        })
-      });
-      if (r2.ok) {
-        const d2 = await r2.json();
-        return d2.response || "";
-      }
-    }
-    throw new Error(model.name + " bilan aloqa o'rnatilmadi");
-  };
-
-  // 6) Admin login 404 bo'lsa /admin/login ga fallback + model nomini avtomatik almashtirish
-  const origFetch = window.fetch;
-  window.fetch = async function (input, init) {
-    const url = typeof input === "string" ? input : (input && input.url) || "";
-
-    if (url.includes("/api/admin/login")) {
-      let res = await origFetch.apply(this, arguments);
-      if (res.status === 404) {
-        const altUrl = url.replace("/api/admin/login", "/admin/login");
-        res = await origFetch(altUrl, init);
-      }
-      return res;
-    }
-
-    if ((url.includes("/api/generate") || url.includes("/api/chat")) && init && init.body && typeof init.body === "string") {
       try {
-        const body = JSON.parse(init.body);
-        const active = getSelectedModel();
-        const mNorm = norm(body.model || "");
-        if (!mNorm || mNorm.includes("auto") || OLD_MODELS.some(n => mNorm.includes(n)) ||
-            mNorm.includes("vortex") || mNorm.includes("neon") || mNorm.includes("helium")) {
-          body.model = active.name;
-          body.tier = active.tier;
-          init = Object.assign({}, init, { body: JSON.stringify(body) });
+        const r2 = await fetch(tunnel + "/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: model.ollama,
+            prompt,
+            system: system || "",
+            stream: false
+          })
+        });
+        if (r2.ok) {
+          const d2 = await r2.json();
+          const text = d2.response || d2.reply;
+          if (text && text.trim()) return { text, model, source: "tunnel" };
         }
       } catch (e) {}
     }
 
-    return origFetch.call(this, input, init);
-  };
+    throw new Error(`${model.name} (${model.ollama}) javob bermadi. GitHub Actions tunnel yoki backend holatini tekshiring.`);
+  }
+  window.vieroAskV8 = askLiveModel;
 
-  // 7) Chat fallback (agar asosiy chat handler javob qaytarmasa)
-  function bindChatFallback() {
-    const form = document.getElementById("chat-form");
-    const input = document.getElementById("chat-input");
-    const box = document.getElementById("chat-messages");
-    if (!form || !input || !box || form.dataset.v8ChatBound === "1") return;
-    form.dataset.v8ChatBound = "1";
+  // 6) Asosiy chat handlerini ushlab, eski oflayn fallbackni to'xtatish
+  function bindChatCapture() {
+    const form = document.getElementById("chat-form") || document.querySelector("form:has(#chat-input)");
+    if (!form || form.dataset.v81Capture === "1") return;
+    form.dataset.v81Capture = "1";
 
-    form.addEventListener("submit", async () => {
-      const prompt = (input.value || "").trim();
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      const input = form.querySelector("#chat-input, input[type='text'], textarea") || document.getElementById("chat-input");
+      const prompt = (input?.value || "").trim();
       if (!prompt) return;
-      // Asosiy skript o'zi yuborishi mumkin; biz faqat bo'sh qolsa ishlaymiz
-      setTimeout(async () => {
-        if (box.dataset.v8Handled === "1") return;
-      }, 50);
-
       input.value = "";
+
+      const box = document.getElementById("chat-messages") || document.querySelector("#messages, .chat-messages") || form.parentElement;
+      const model = getSelectedModel();
+
       const u = document.createElement("div");
       u.className = "p-2.5 rounded-xl bg-[#262624] text-[#ECEAE4] ml-auto max-w-[85%] text-xs";
       u.textContent = prompt;
@@ -13654,17 +13472,26 @@ TELEGRAM_BOT_TOKEN=
 
       const a = document.createElement("div");
       a.className = "p-2.5 rounded-xl bg-[#161614] border border-[#2E2E2B] text-[#D8D6CF] max-w-[90%] text-xs whitespace-pre-wrap";
-      a.textContent = "O'ylayapman...";
+      a.innerHTML = `<span class="text-[#D97757] font-medium">[${model.name}]</span> O'ylayapman...`;
       box.appendChild(a);
       box.scrollTop = box.scrollHeight;
 
       try {
-        const reply = await window.vieroAskV8(prompt);
-        a.textContent = reply || "Javob bo'sh qaytdi.";
+        const res = await askLiveModel(prompt);
+        a.innerHTML = `<span class="text-[#D97757] font-medium">[${res.model.name}]</span> ${res.text.replace(/</g, "&lt;")}`;
       } catch (err) {
-        a.textContent = "Xato: " + err.message;
+        a.innerHTML = `<span class="text-rose-400 font-medium">[${model.name}]</span> Xato: ${err.message}`;
       }
       box.scrollTop = box.scrollHeight;
+    }, true);
+  }
+
+  // 7) Sahifada qolib ketgan "Auto v1 → Viero Dev" oflayn yozuvlarini almashtirish
+  function cleanOldText() {
+    document.querySelectorAll("div, span, p, button").forEach(el => {
+      if (el.children.length === 0 && /\[Auto v1 → Viero Dev\]|lokal bilimlar bazasidan javob|Men Dev v1 mahalliy AI modeliman/i.test(el.textContent || "")) {
+        el.textContent = "[Neon 1.1 / Vortex 1.1 / Helium 1.1] Jonli model bilan qayta so'rang.";
+      }
     });
   }
 
@@ -13674,7 +13501,9 @@ TELEGRAM_BOT_TOKEN=
     try {
       removeGreetingStar();
       patchModelsUI();
-      patchCliAndCodeSections();
+      patchCliSections();
+      bindChatCapture();
+      cleanOldText();
     } finally {
       isApplying = false;
     }
@@ -13690,20 +13519,12 @@ TELEGRAM_BOT_TOKEN=
     });
     if (document.body) obs.observe(document.body, { childList: true, subtree: true });
     setInterval(applyAll, 1500);
-
-    document.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-plan], .select-plan-btn, #redeem-code-btn, #daily-bonus-btn");
-      if (btn) setTimeout(applyAll, 250);
-    }, true);
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();
 </script>
-<!-- ==================== VIERO V8 PATCH END ==================== -->
+<!-- ==================== VIERO V8.1 PATCH END ==================== -->
 </body>
 </html>
