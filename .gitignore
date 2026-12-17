@@ -21,3 +21,9 @@ certs/
 *.save
 dev_v1_ai_studio.html
 .env*
+
+certs/
+*.bak*
+*.save
+dev_v1_ai_studio.html
+.env*
