@@ -1,1 +1,1 @@
-standart:https://enter-ongoing-properties-lan.trycloudflare.com
+max:https://toolbox-basic-matches-sci.trycloudflare.com
