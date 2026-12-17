@@ -1,1 +1,1 @@
-standart:https://admin.localhost.run
+standart:https://010208c3a3be5f.app.lhr.life
