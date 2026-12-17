@@ -32,6 +32,7 @@ jobs:
             model: "qwen2.5-coder:7b"
           - tier: ultra
             model: "deepseek-r1:8b"
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -97,10 +98,13 @@ jobs:
         run: |
           set -uo pipefail
           URL=""
+
+          # localhost.run free tier bir vaqtda ko'p ulanishni sekinlashtiradi — stagger qilamiz
           case "${{ matrix.tier }}" in
-            ultra)    sleep 0 ;;
-            max)      sleep 5 ;;
-            standart) sleep 10 ;;
+            standart) sleep 20 ;;
+            max)      sleep 60 ;;
+            ultra)    sleep 100 ;;
+            *)        sleep 0 ;;
           esac
 
           if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
@@ -112,30 +116,53 @@ jobs:
           fi
 
           if [ -z "$URL" ]; then
-            echo "localhost.run orqali tunnel ochilmoqda..."
-            rm -f tunnel.log
-            nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-              -o ServerAliveInterval=60 -o ExitOnForwardFailure=yes \
-              -R 80:127.0.0.1:${LOCAL_PORT} nokey@localhost.run > tunnel.log 2>&1 &
+            for attempt in 1 2 3 4; do
+              echo "=== localhost.run urinishi: $attempt ==="
+              rm -f tunnel.log
+              pkill -f "ssh.*localhost.run" 2>/dev/null || true
 
-            for i in $(seq 1 40); do
-              URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.lhr\.life' tunnel.log | head -1 || true)
-              if [ -z "$URL" ]; then
-                URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.localhost\.run' tunnel.log \
-                  | grep -v 'admin\.localhost\.run' \
-                  | grep -v '^https://localhost\.run$' \
-                  | head -1 || true)
-              fi
-              if [ -n "$URL" ]; then
-                if curl -fsS --max-time 5 "${URL}/health" >/dev/null 2>&1; then
-                  echo "Tunnel tayyor: $URL"
+              nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+                -o ServerAliveInterval=30 -o ServerAliveCountMax=5 -o ExitOnForwardFailure=yes \
+                -R 80:127.0.0.1:${LOCAL_PORT} nokey@localhost.run > tunnel.log 2>&1 &
+              SSH_PID=$!
+
+              for i in $(seq 1 40); do
+                # a9977918dfce9e.app.lhr.life kabi ko'p darajali subdomenlarni ham ushlaydi
+                URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.lhr\.life' tunnel.log \
+                  | head -1 | tr -d '[].,)' || true)
+
+                if [ -z "$URL" ]; then
+                  URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.localhost\.run' tunnel.log \
+                    | grep -v 'admin\.localhost\.run' \
+                    | grep -v '^https://localhost\.run$' \
+                    | head -1 | tr -d '[].,)' || true)
+                fi
+
+                if [ -n "$URL" ]; then
+                  echo "URL topildi: $URL"
+                  # Free tier sekinlashtirganda 30s kutamiz, kerak bo'lsa 2 marta tekshiramiz
+                  if curl -fsS --max-time 30 "${URL}/health" >/dev/null 2>&1; then
+                    echo "Tunnel tasdiqlandi: $URL"
+                    break
+                  fi
+                  sleep 5
+                  if curl -fsS --max-time 30 "${URL}/health" >/dev/null 2>&1; then
+                    echo "Tunnel tasdiqlandi (2-tekshiruv): $URL"
+                    break
+                  fi
+                fi
+                sleep 2
+              done
+
+              if [ -n "$URL" ] && [[ "$URL" != *"admin.localhost.run"* ]]; then
+                if curl -fsS --max-time 30 "${URL}/health" >/dev/null 2>&1; then
                   break
-                else
-                  echo "Kutilmoqda: $URL"
-                  URL=""
                 fi
               fi
-              sleep 2
+
+              echo "Urinish muvaffaqiyatsiz, keyingisiga o'tamiz..."
+              kill $SSH_PID 2>/dev/null || true
+              sleep $((attempt * 15))
             done
           fi
 
@@ -145,6 +172,7 @@ jobs:
             exit 1
           fi
 
+          echo "Yakuniy tunnel URL: $URL"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: Publish url file
@@ -163,6 +191,7 @@ jobs:
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           for attempt in $(seq 1 10); do
+            echo "=== Publish urinishi: $attempt ==="
             git fetch origin main
             git checkout -B main origin/main
 
@@ -180,8 +209,12 @@ jobs:
               echo "Saqlandi: ${TIER} -> ${TUNNEL_URL}"
               exit 0
             fi
+
+            echo "Push konflikti, qayta urinish..."
             sleep $((RANDOM % 5 + 3))
           done
+
+          echo "XATO: 10 urinishdan keyin ham push bo'lmadi"
           exit 1
 
       - name: Keep alive
