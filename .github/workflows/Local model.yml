@@ -28,10 +28,13 @@ jobs:
         include:
           - tier: standart
             model: "qwen3:4b"
+            delay: 0
           - tier: max
             model: "qwen2.5-coder:7b"
+            delay: 45
           - tier: ultra
             model: "deepseek-r1:8b"
+            delay: 90
 
     steps:
       - name: Checkout
@@ -88,83 +91,58 @@ jobs:
             sleep 2
           done
 
-      - name: Tunnel (localhost.run + validatsiya)
+      - name: Tunnel (Cloudflare Quick Tunnel)
         id: tunnel
         shell: bash
         env:
           LOCAL_PORT: ${{ env.LOCAL_PORT }}
-          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
-          CLOUDFLARE_PUBLIC_URL: ${{ secrets.CLOUDFLARE_PUBLIC_URL }}
         run: |
           set -uo pipefail
           URL=""
+          DELAY=${{ matrix.delay }}
+          echo "Stagger kutish: ${DELAY}s"
+          sleep "${DELAY}"
 
-          case "${{ matrix.tier }}" in
-            standart) sleep 20 ;;
-            max)      sleep 60 ;;
-            ultra)    sleep 100 ;;
-            *)        sleep 0 ;;
-          esac
+          curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x ./cloudflared
+          ./cloudflared --version
 
-          if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
-            echo "Named Tunnel ishlatilmoqda..."
-            curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
-            chmod +x ./cloudflared
-            nohup ./cloudflared tunnel --no-autoupdate run --token "$CLOUDFLARE_TUNNEL_TOKEN" > tunnel.log 2>&1 &
-            URL="${CLOUDFLARE_PUBLIC_URL:-}"
-          fi
+          for attempt in 1 2 3 4 5; do
+            echo "=== Cloudflare tunnel urinishi: $attempt ==="
+            rm -f tunnel.log
+            ./cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:${LOCAL_PORT}" > tunnel.log 2>&1 &
+            CF_PID=$!
 
-          if [ -z "$URL" ]; then
-            for attempt in 1 2 3; do
-              echo "=== localhost.run urinishi: $attempt ==="
-              rm -f tunnel.log
-              pkill -f "ssh.*localhost.run" 2>/dev/null || true
+            for i in $(seq 1 45); do
+              if grep -qE "429|Tunnelstore request failed|failed to request|context deadline|error" tunnel.log; then
+                echo "Cloudflare xato qaytardi:"
+                tail -n 20 tunnel.log || true
+                kill $CF_PID 2>/dev/null || true
+                break
+              fi
 
-              nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-                -o ServerAliveInterval=30 -o ServerAliveCountMax=5 -o ExitOnForwardFailure=yes \
-                -R 80:127.0.0.1:${LOCAL_PORT} nokey@localhost.run > tunnel.log 2>&1 &
-              SSH_PID=$!
-
-              for i in $(seq 1 30); do
-                # Nuqtalarni o'chirmasdan, to'liq domenni olamiz
-                URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.lhr\.life' tunnel.log | head -1 || true)
-
-                if [ -z "$URL" ]; then
-                  URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.localhost\.run' tunnel.log \
-                    | grep -v 'admin\.localhost\.run' \
-                    | grep -v '^https://localhost\.run$' \
-                    | head -1 || true)
-                fi
-
-                # Ba'zan qavs yoki nuqta qo'shilib qolishi mumkin — faqat oxirini tozalaymiz
-                URL=$(echo "$URL" | sed 's/[][)(.,;]*$//')
-
-                if [ -n "$URL" ]; then
-                  echo "URL topildi: $URL"
-                  if curl -fsS --max-time 120 "${URL}/health" >/dev/null 2>&1; then
-                    echo "Tunnel tasdiqlandi: $URL"
-                    break
-                  else
-                    echo "Hali javob yo'q, kutilmoqda..."
-                  fi
-                fi
-                sleep 3
-              done
-
-              if [ -n "$URL" ] && [[ "$URL" != *"admin.localhost.run"* ]]; then
-                if curl -fsS --max-time 30 "${URL}/health" >/dev/null 2>&1; then
+              URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' tunnel.log | head -1 || true)
+              if [ -n "$URL" ]; then
+                echo "URL topildi: $URL"
+                if curl -fsS --max-time 20 "${URL}/health" >/dev/null 2>&1; then
+                  echo "Tunnel tasdiqlandi: $URL"
                   break
                 fi
               fi
-
-              echo "Urinish muvaffaqiyatsiz, keyingisiga o'tamiz..."
-              kill $SSH_PID 2>/dev/null || true
-              sleep $((attempt * 15))
+              sleep 2
             done
-          fi
 
-          if [ -z "$URL" ] || [[ "$URL" == *"admin.localhost.run"* ]]; then
-            echo "XATO: haqiqiy tunnel URL olinmadi"
+            if [ -n "$URL" ] && curl -fsS --max-time 15 "${URL}/health" >/dev/null 2>&1; then
+              break
+            fi
+
+            echo "Urinish muvaffaqiyatsiz, kutib qayta urinamiz..."
+            kill $CF_PID 2>/dev/null || true
+            sleep $((attempt * 20 + RANDOM % 15))
+          done
+
+          if [ -z "$URL" ]; then
+            echo "XATO: Cloudflare tunnel URL olinmadi"
             cat tunnel.log || true
             exit 1
           fi
@@ -179,11 +157,6 @@ jobs:
           TIER: ${{ matrix.tier }}
         run: |
           set -euo pipefail
-          if [[ "$TUNNEL_URL" == *"admin.localhost.run"* ]]; then
-            echo "XATO: admin.localhost.run rad etildi"
-            exit 1
-          fi
-
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
