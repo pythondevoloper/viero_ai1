@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import os
+import re
 import sys
 import time
 from collections import defaultdict
@@ -37,8 +38,8 @@ USE_GITHUB_TUNNEL = os.environ.get("VIERO_USE_GITHUB_TUNNEL", "0") == "1"
 LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "600"))
 
 # Tezlik uchun Ollama parametrlari (CPU runnerlar uchun)
-DEFAULT_NUM_CTX = int(os.environ.get("NUM_CTX", "1024"))
-DEFAULT_NUM_PREDICT = int(os.environ.get("NUM_PREDICT", "128"))
+DEFAULT_NUM_CTX = int(os.environ.get("NUM_CTX", "4096"))
+DEFAULT_NUM_PREDICT = int(os.environ.get("NUM_PREDICT", "700"))
 DEFAULT_TEMPERATURE = float(os.environ.get("TEMPERATURE", "0.2"))
 DEFAULT_TOP_P = float(os.environ.get("TOP_P", "0.8"))
 DEFAULT_REPEAT_PENALTY = float(os.environ.get("REPEAT_PENALTY", "1.1"))
@@ -85,7 +86,7 @@ MODELS: dict[str, dict[str, Any]] = {
         "tier": "standart",
         "tier_label": "Standart",
         "url_file": "url_standart.txt",
-        "ollama": os.environ.get("OLLAMA_MODEL_STANDART", "qwen2.5:1.5b"),
+        "ollama": os.environ.get("OLLAMA_MODEL_STANDART", "qwen2.5-coder:3b"),
     },
     "vortex": {
         "id": "vortex",
@@ -93,7 +94,7 @@ MODELS: dict[str, dict[str, Any]] = {
         "tier": "max",
         "tier_label": "Max",
         "url_file": "url_max.txt",
-        "ollama": os.environ.get("OLLAMA_MODEL_MAX", "qwen2.5-coder:3b"),
+        "ollama": os.environ.get("OLLAMA_MODEL_MAX", "qwen2.5-coder:7b"),
     },
     "helium": {
         "id": "helium",
@@ -302,21 +303,100 @@ class AdminLoginPayload(BaseModel):
     pin: str = ""
 
 
-def build_fast_payload(model_info: dict[str, Any], prompt: str, system: str, stream: bool, extra_options: dict[str, Any] | None = None) -> dict[str, Any]:
+def quick_uzbek_reply(model_info: dict[str, Any], prompt: str) -> str | None:
+    p = (prompt or "").strip().lower()
+    p_clean = re.sub(r"[^a-z\s']", "", p).strip()
+
+    if p_clean in {"salom", "assalomu alaykum", "hello", "hi", "salomlar"}:
+        return (
+            f"Assalomu alaykum! Men Viero AI — {model_info['name']} modeliman. "
+            "Dasturlash, kod yozish va savollaringizga yordam beraman."
+        )
+
+    identity_keys = [
+        "sen kimsan", "isming nima", "kim sen", "o'zingni tanishtir",
+        "ozingni tanishtir", "sen kim", "kim yasadi", "nima qila olasan",
+    ]
+    if any(k in p for k in identity_keys):
+        return (
+            f"Men Viero AI ({model_info['name']}) — dasturlash va sun'iy intellekt yordamchisiman. "
+            "Kod yozish, xatolarni tuzatish va texnik savollarga o'zbek tilida javob beraman."
+        )
+
+    return None
+
+
+def _sanitize_plain_text(model_info: dict[str, Any], t: str) -> str:
+    t = re.sub(r'\bQwen\b', f'Viero AI ({model_info["name"]})', t, flags=re.IGNORECASE)
+    t = re.sub(
+        r'Ben\s+Viero AI[^.!?\n]*asistan[ıi]d[ıi]r[.!?]?',
+        f'Men Viero AI ({model_info["name"]}) yordamchisiman.',
+        t,
+        flags=re.IGNORECASE,
+    )
+    t = re.sub(r'asistan[ıi]d[ıi]r', 'yordamchisiman', t, flags=re.IGNORECASE)
+    t = re.sub(r'\bSize nasıl yardımcı olabilirim\??', 'Sizga qanday yordam bera olaman?', t, flags=re.IGNORECASE)
+    t = re.sub(r'\bnasıl yardımcı olabilirim\??', 'qanday yordam bera olaman?', t, flags=re.IGNORECASE)
+    t = re.sub(r'\byardımcı olabilirim\??', 'yordam bera olaman', t, flags=re.IGNORECASE)
+    t = re.sub(r'\bSalam!', 'Assalomu alaykum!', t)
+    t = re.sub(r'\bMerhaba\b', 'Assalomu alaykum', t, flags=re.IGNORECASE)
+    t = re.sub(r'\bBen\s+', 'Men ', t)
+    t = re.sub(r'равно', '=', t)
+    t = re.sub(r'\b(ya da)\b', 'yoki', t, flags=re.IGNORECASE)
+    t = re.sub(r'\b(fikriyalar)\b', "g'oyalar", t, flags=re.IGNORECASE)
+    t = re.sub(r'\b(qurumlar)\b', 'tuzilmalar', t, flags=re.IGNORECASE)
+    t = re.sub(r'\b(bana)\b', 'menga', t, flags=re.IGNORECASE)
+    return t
+
+
+def sanitize_model_response(model_info: dict[str, Any], text: str) -> str:
+    if not text:
+        return text
+    # Kod bloklarini (```...```) buzmaslik uchun alohida ajratamiz
+    parts = re.split(r'(```[\s\S]*?```)', text)
+    for i in range(0, len(parts), 2):
+        parts[i] = _sanitize_plain_text(model_info, parts[i])
+    return "".join(parts)
+
+
+def build_fast_payload(
+    model_info: dict[str, Any],
+    prompt: str,
+    system: str,
+    stream: bool,
+    extra_options: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     options: dict[str, Any] = {
         "num_ctx": DEFAULT_NUM_CTX,
         "num_predict": DEFAULT_NUM_PREDICT,
-        "temperature": DEFAULT_TEMPERATURE,
-        "top_p": DEFAULT_TOP_P,
-        "repeat_penalty": DEFAULT_REPEAT_PENALTY,
+        "temperature": 0.1,
+        "top_p": 0.85,
+        "repeat_penalty": 1.05,
     }
     if extra_options:
         options.update(extra_options)
 
+    sys_text = system or (
+        f"Sen Viero AI ({model_info['name']}) — professional dasturlash va kod yozish yordamchisisan. "
+        "Sen Qwen yoki boshqa kompaniya modeli emassan. Faqat o'zbek tilida (lotin alifbosida) gapirasan. "
+        "Turk, ozarbayjon, rus yoki ingliz tillarida yozish qat'iyan man etiladi. "
+        "Kod so'ralsa: uzun kirish yozmasdan, to'liq ishlaydigan kodni markdown ``` blokida va qisqa o'zbekcha izoh bilan ber."
+    )
+
+    prompt_text = prompt
+    if "faqat o'zbek tilida" not in prompt_text.lower():
+        prompt_text = (
+            f"{prompt_text}\n\n"
+            "Faqat o'zbek tilida (lotin alifbosida) javob ber. O'zingni Qwen emas, Viero AI deb tanishtir."
+        )
+
+    if "qwen3" in model_info["ollama"].lower():
+        prompt_text = "/no_think\n" + prompt_text
+
     return {
         "model": model_info["ollama"],
-        "prompt": prompt,
-        "system": system or "",
+        "prompt": prompt_text,
+        "system": sys_text,
         "stream": bool(stream),
         "keep_alive": DEFAULT_KEEP_ALIVE,
         "options": options,
@@ -478,7 +558,7 @@ async def api_generate(req: GenerateRequest, request: Request):
                 "model_id": model_info["id"],
                 "tier": model_info["tier"],
                 "ollama_model": model_info["ollama"],
-                "response": data.get("response", ""),
+                "response": sanitize_model_response(model_info, data.get("response", "")),
                 "done": data.get("done", True),
                 "source": "github_tunnel",
             }
@@ -498,7 +578,7 @@ async def api_generate(req: GenerateRequest, request: Request):
             "model_id": model_info["id"],
             "tier": model_info["tier"],
             "ollama_model": model_info["ollama"],
-            "response": data.get("response", ""),
+            "response": sanitize_model_response(model_info, data.get("response", "")),
             "done": data.get("done", True),
             "source": "local_ollama",
         }
