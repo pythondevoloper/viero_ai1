@@ -246,7 +246,8 @@ async def get_tunnel_url(model_info: dict[str, Any]) -> str | None:
     now = time.time()
     cached = _url_cache.get(key)
     if cached and (now - cached[1] < URL_CACHE_TTL):
-        return cached[0]
+        if "admin.localhost.run" not in cached[0]:
+            return cached[0]
 
     async with httpx.AsyncClient(timeout=10.0) as client:
         for fname in (model_info["url_file"], "current_url.txt"):
@@ -257,14 +258,21 @@ async def get_tunnel_url(model_info: dict[str, Any]) -> str | None:
                 text = r.text.strip().splitlines()[0].strip()
                 idx = text.find("http")
                 url = text[idx:].strip() if idx >= 0 else text
-                if url.startswith("http"):
-                    url = url.rstrip("/")
-                    _url_cache[key] = (url, now)
-                    return url
+                url = url.rstrip("/")
+
+                # Noto'g'ri / boshqaruv URL'larini rad etish
+                if not url.startswith("https://"):
+                    continue
+                if "admin.localhost.run" in url or url in ("https://localhost.run", "https://www.localhost.run"):
+                    print(f"[tunnel] Noto'g'ri URL rad etildi: {url}")
+                    continue
+
+                _url_cache[key] = (url, now)
+                return url
             except Exception:
                 continue
 
-    return cached[0] if cached else None
+    return cached[0] if cached and "admin.localhost.run" not in cached[0] else None
 
 
 # =========================

@@ -1,1 +1,0 @@
-standart:https://admin.localhost.run
