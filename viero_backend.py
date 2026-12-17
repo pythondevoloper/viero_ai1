@@ -14,14 +14,13 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 # =========================
-# SOZLAMALAR (ENV)
+# SOZLAMALAR
 # =========================
 OWNER = os.environ.get("GITHUB_OWNER", "pythondevoloper")
 REPO = os.environ.get("GITHUB_REPO", "viero_ai1")
 BRANCH = os.environ.get("GITHUB_BRANCH", "main")
 GITHUB_RAW = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}"
 
-# VIERO_SECRET yoki VIERO_SECRET_KEY ikkalasi ham qo'llab-quvvatlanadi
 APP_SECRET = (
     os.environ.get("VIERO_SECRET")
     or os.environ.get("VIERO_SECRET_KEY")
@@ -34,11 +33,17 @@ OLLAMA_URL = os.environ.get(
 TIER = os.environ.get("VIERO_TIER", "standart").lower()
 LOCAL_PORT = int(os.environ.get("LOCAL_PORT", "8000"))
 
-# GitHub Actions tunnelidan foydalanish (1 = ha, 0 = faqat lokal Ollama)
 USE_GITHUB_TUNNEL = os.environ.get("VIERO_USE_GITHUB_TUNNEL", "0") == "1"
 LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "600"))
 
-# Admin hostlar
+# Tezlik uchun Ollama parametrlari (CPU runnerlar uchun)
+DEFAULT_NUM_CTX = int(os.environ.get("NUM_CTX", "1024"))
+DEFAULT_NUM_PREDICT = int(os.environ.get("NUM_PREDICT", "128"))
+DEFAULT_TEMPERATURE = float(os.environ.get("TEMPERATURE", "0.2"))
+DEFAULT_TOP_P = float(os.environ.get("TOP_P", "0.8"))
+DEFAULT_REPEAT_PENALTY = float(os.environ.get("REPEAT_PENALTY", "1.1"))
+DEFAULT_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "30m")
+
 _raw_admin_hosts = (
     os.environ.get("ADMIN_HOSTS")
     or os.environ.get("VIERO_ADMIN_HOSTS")
@@ -50,7 +55,6 @@ ADMIN_HOSTS = {
     if h.strip()
 }
 
-# CORS
 _default_origins = [
     "https://viero.uz",
     "https://www.viero.uz",
@@ -60,9 +64,7 @@ _default_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
 ]
-_env_origins = os.environ.get("VIERO_ALLOWED_ORIGINS") or os.environ.get(
-    "ALLOWED_ORIGINS"
-)
+_env_origins = os.environ.get("VIERO_ALLOWED_ORIGINS") or os.environ.get("ALLOWED_ORIGINS")
 ALLOWED_ORIGINS = (
     [o.strip() for o in _env_origins.split(",") if o.strip()]
     if _env_origins
@@ -74,7 +76,7 @@ ALLOWED_ORIGIN_REGEX = (
 )
 
 # =========================
-# MODELLAR
+# MODELLAR (CPU uchun yengil)
 # =========================
 MODELS: dict[str, dict[str, Any]] = {
     "neon": {
@@ -83,7 +85,7 @@ MODELS: dict[str, dict[str, Any]] = {
         "tier": "standart",
         "tier_label": "Standart",
         "url_file": "url_standart.txt",
-        "ollama": os.environ.get("OLLAMA_MODEL_STANDART", "qwen3:4b"),
+        "ollama": os.environ.get("OLLAMA_MODEL_STANDART", "qwen2.5:1.5b"),
     },
     "vortex": {
         "id": "vortex",
@@ -91,7 +93,7 @@ MODELS: dict[str, dict[str, Any]] = {
         "tier": "max",
         "tier_label": "Max",
         "url_file": "url_max.txt",
-        "ollama": os.environ.get("OLLAMA_MODEL_MAX", "qwen2.5-coder:7b"),
+        "ollama": os.environ.get("OLLAMA_MODEL_MAX", "qwen2.5-coder:3b"),
     },
     "helium": {
         "id": "helium",
@@ -99,7 +101,7 @@ MODELS: dict[str, dict[str, Any]] = {
         "tier": "ultra",
         "tier_label": "Ultra",
         "url_file": "url_ultra.txt",
-        "ollama": os.environ.get("OLLAMA_MODEL_ULTRA", "deepseek-r1:8b"),
+        "ollama": os.environ.get("OLLAMA_MODEL_ULTRA", "qwen2.5-coder:7b"),
     },
 }
 
@@ -116,14 +118,13 @@ TIER_TO_MODEL = {
 }
 
 _url_cache: dict[str, tuple[str, float]] = {}
-URL_CACHE_TTL = 300  # 5 daqiqa
+URL_CACHE_TTL = 300
 
-# Rate limit
 RATE_LIMIT = int(os.environ.get("RATE_LIMIT", "120"))
 RATE_WINDOW = int(os.environ.get("RATE_WINDOW", "60"))
 _rate: dict[str, list[float]] = defaultdict(list)
 
-app = FastAPI(title="Viero Backend", version="2.2.0")
+app = FastAPI(title="Viero Backend", version="2.3.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -136,7 +137,7 @@ app.add_middleware(
 
 
 # =========================
-# XAVFSIZLIK YORDAMCHILARI
+# YORDAMCHILAR
 # =========================
 def client_ip(request: Request) -> str:
     xff = request.headers.get("x-forwarded-for", "")
@@ -212,12 +213,8 @@ def resolve_model_info(model_name: str | None = None, tier: str | None = None) -
         return MODELS["vortex"]
     if "helium" in key:
         return MODELS["helium"]
-
-    if tier:
-        t = tier.strip().lower()
-        if t in TIER_TO_MODEL:
-            return TIER_TO_MODEL[t]
-
+    if tier and tier.strip().lower() in TIER_TO_MODEL:
+        return TIER_TO_MODEL[tier.strip().lower()]
     return TIER_TO_MODEL.get(TIER, MODELS["neon"])
 
 
@@ -236,7 +233,7 @@ def resolve_html_path() -> str:
 
 
 # =========================
-# GITHUB TUNNEL
+# TUNNEL URL
 # =========================
 async def get_tunnel_url(model_info: dict[str, Any]) -> str | None:
     if not USE_GITHUB_TUNNEL:
@@ -260,7 +257,6 @@ async def get_tunnel_url(model_info: dict[str, Any]) -> str | None:
                 url = text[idx:].strip() if idx >= 0 else text
                 url = url.rstrip("/")
 
-                # Noto'g'ri / boshqaruv URL'larini rad etish
                 if not url.startswith("https://"):
                     continue
                 if "admin.localhost.run" in url or url in ("https://localhost.run", "https://www.localhost.run"):
@@ -306,18 +302,32 @@ class AdminLoginPayload(BaseModel):
     pin: str = ""
 
 
-# =========================
-# OLLAMA / TUNNEL CHAQIRUV
-# =========================
-async def call_tunnel_generate(
-    tunnel: str, payload: dict[str, Any], stream: bool
-):
+def build_fast_payload(model_info: dict[str, Any], prompt: str, system: str, stream: bool, extra_options: dict[str, Any] | None = None) -> dict[str, Any]:
+    options: dict[str, Any] = {
+        "num_ctx": DEFAULT_NUM_CTX,
+        "num_predict": DEFAULT_NUM_PREDICT,
+        "temperature": DEFAULT_TEMPERATURE,
+        "top_p": DEFAULT_TOP_P,
+        "repeat_penalty": DEFAULT_REPEAT_PENALTY,
+    }
+    if extra_options:
+        options.update(extra_options)
+
+    return {
+        "model": model_info["ollama"],
+        "prompt": prompt,
+        "system": system or "",
+        "stream": bool(stream),
+        "keep_alive": DEFAULT_KEEP_ALIVE,
+        "options": options,
+    }
+
+
+async def call_tunnel_generate(tunnel: str, payload: dict[str, Any], stream: bool):
     async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
         if stream:
             async def gen():
-                async with client.stream(
-                    "POST", f"{tunnel}/api/generate", json=payload
-                ) as r:
+                async with client.stream("POST", f"{tunnel}/api/generate", json=payload) as r:
                     if r.status_code >= 400:
                         text = await r.aread()
                         yield f'{{"error": "Tunnel xato {r.status_code}: {text[:200]!r}"}}\n'.encode()
@@ -325,15 +335,11 @@ async def call_tunnel_generate(
                     async for chunk in r.aiter_bytes():
                         if chunk:
                             yield chunk
-
             return StreamingResponse(gen(), media_type="application/x-ndjson")
 
         r = await client.post(f"{tunnel}/api/generate", json=payload)
         if r.status_code >= 400:
-            raise HTTPException(
-                status_code=502,
-                detail=f"Tunnel xato ({r.status_code}): {r.text[:300]}",
-            )
+            raise HTTPException(status_code=502, detail=f"Tunnel xato ({r.status_code}): {r.text[:300]}")
         return r.json()
 
 
@@ -341,9 +347,7 @@ async def call_local_ollama_generate(payload: dict[str, Any], stream: bool):
     async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
         if stream:
             async def gen():
-                async with client.stream(
-                    "POST", f"{OLLAMA_URL}/api/generate", json=payload
-                ) as r:
+                async with client.stream("POST", f"{OLLAMA_URL}/api/generate", json=payload) as r:
                     if r.status_code >= 400:
                         text = await r.aread()
                         yield f'{{"error": "Ollama xato {r.status_code}: {text[:200]!r}"}}\n'.encode()
@@ -351,15 +355,11 @@ async def call_local_ollama_generate(payload: dict[str, Any], stream: bool):
                     async for chunk in r.aiter_bytes():
                         if chunk:
                             yield chunk
-
             return StreamingResponse(gen(), media_type="application/x-ndjson")
 
         r = await client.post(f"{OLLAMA_URL}/api/generate", json=payload)
         if r.status_code >= 400:
-            raise HTTPException(
-                status_code=502,
-                detail=f"Ollama xato ({r.status_code}): {r.text[:300]}",
-            )
+            raise HTTPException(status_code=502, detail=f"Ollama xato ({r.status_code}): {r.text[:300]}")
         return r.json()
 
 
@@ -400,6 +400,10 @@ async def health():
         "use_github_tunnel": USE_GITHUB_TUNNEL,
         "models": {k: v["ollama"] for k, v in MODELS.items()},
         "installed_tags": tags,
+        "limits": {
+            "num_ctx": DEFAULT_NUM_CTX,
+            "num_predict": DEFAULT_NUM_PREDICT,
+        },
         "timestamp": int(time.time()),
     }
 
@@ -418,25 +422,17 @@ async def api_models():
     result = []
     for m in MODELS.values():
         tunnel = await get_tunnel_url(m)
-        result.append(
-            {
-                "id": m["id"],
-                "name": m["name"],
-                "tier": m["tier"],
-                "tier_label": m["tier_label"],
-                "ollama_model": m["ollama"],
-                "url_file": m["url_file"],
-                "tunnel_url": tunnel,
-                "installed_local": any(
-                    t == m["ollama"] or t.startswith(m["ollama"] + ":")
-                    for t in tags
-                ),
-                "available": bool(tunnel) or any(
-                    t == m["ollama"] or t.startswith(m["ollama"] + ":")
-                    for t in tags
-                ),
-            }
-        )
+        result.append({
+            "id": m["id"],
+            "name": m["name"],
+            "tier": m["tier"],
+            "tier_label": m["tier_label"],
+            "ollama_model": m["ollama"],
+            "url_file": m["url_file"],
+            "tunnel_url": tunnel,
+            "installed_local": any(t == m["ollama"] or t.startswith(m["ollama"] + ":") for t in tags),
+            "available": bool(tunnel) or any(t == m["ollama"] or t.startswith(m["ollama"] + ":") for t in tags),
+        })
 
     return {
         "models": result,
@@ -463,16 +459,14 @@ async def api_generate(req: GenerateRequest, request: Request):
     check_rate(request)
     model_info = resolve_model_info(req.model, req.tier)
 
-    payload: dict[str, Any] = {
-        "model": model_info["ollama"],
-        "prompt": req.prompt,
-        "system": req.system or "",
-        "stream": bool(req.stream),
-    }
-    if req.options:
-        payload["options"] = req.options
+    payload = build_fast_payload(
+        model_info=model_info,
+        prompt=req.prompt,
+        system=req.system,
+        stream=req.stream,
+        extra_options=req.options,
+    )
 
-    # 1) GitHub Actions tunnel (agar yoqilgan bo'lsa)
     tunnel = await get_tunnel_url(model_info)
     if tunnel:
         try:
@@ -489,16 +483,12 @@ async def api_generate(req: GenerateRequest, request: Request):
                 "source": "github_tunnel",
             }
         except HTTPException as e:
-            # Tunnel ishlamasa, lokal Ollamaga zaxira urinish
-            if not tunnel:
-                raise
             tunnel_err = e.detail
         except Exception as e:
             tunnel_err = str(e)
     else:
         tunnel_err = ""
 
-    # 2) Lokal Ollama
     try:
         data = await call_local_ollama_generate(payload, req.stream)
         if isinstance(data, StreamingResponse):
@@ -515,10 +505,7 @@ async def api_generate(req: GenerateRequest, request: Request):
     except HTTPException:
         raise
     except httpx.TimeoutException:
-        raise HTTPException(
-            status_code=504,
-            detail=f"{model_info['name']} javob berish vaqti tugadi ({LLM_TIMEOUT}s)",
-        )
+        raise HTTPException(status_code=504, detail=f"{model_info['name']} javob vaqti tugadi ({LLM_TIMEOUT}s)")
     except Exception as e:
         msg = f"Model bilan aloqa yo'q ({OLLAMA_URL}): {e}"
         if tunnel_err:
@@ -530,10 +517,8 @@ async def api_generate(req: GenerateRequest, request: Request):
 async def api_chat(req: ChatRequest, request: Request):
     prompt = req.prompt
     if not prompt and req.messages:
-        # Oxirgi user xabarini olish
         user_msgs = [m.content for m in req.messages if m.role == "user"]
         prompt = user_msgs[-1] if user_msgs else req.messages[-1].content
-        # System xabarini ajratish
         sys_msgs = [m.content for m in req.messages if m.role == "system"]
         if sys_msgs and not req.system:
             req.system = "\n".join(sys_msgs)
@@ -565,13 +550,11 @@ async def admin_login(payload: AdminLoginPayload, request: Request):
     if not entered:
         raise HTTPException(status_code=400, detail="Parol kiritilmadi")
 
-    # 1) VIERO_ADMIN_PIN (oddiy PIN)
     env_pin = os.environ.get("VIERO_ADMIN_PIN", "").strip()
     if env_pin and hmac.compare_digest(entered, env_pin):
         token = sign_token(f"admin:{int(time.time()) + 3600}")
         return {"ok": True, "token": token, "expires_in": 3600}
 
-    # 2) ADMIN_PASSWORD_HASH (PBKDF2 salt:hash)
     stored_hash = os.environ.get("ADMIN_PASSWORD_HASH", "").strip()
     if stored_hash and verify_password(entered, stored_hash):
         token = sign_token(f"admin:{int(time.time()) + 3600}")
@@ -603,40 +586,24 @@ async def admin_verify(request: Request, token: str = ""):
 async def billing_config(request: Request):
     check_rate(request)
     return {
-        "card_number": os.environ.get(
-            "CARD_NUMBER", "8600 0000 0000 0000 (Ism Familiya)"
-        ),
+        "card_number": os.environ.get("CARD_NUMBER", "8600 0000 0000 0000 (Ism Familiya)"),
         "price_plus": os.environ.get("PRICE_PLUS", "49 000 so'm"),
         "price_ultra": os.environ.get("PRICE_ULTRA", "149 000 so'm"),
-        "admin_site_url": os.environ.get(
-            "ADMIN_SITE_URL", "https://admin.viero.uz"
-        ),
+        "admin_site_url": os.environ.get("ADMIN_SITE_URL", "https://admin.viero.uz"),
         "bot_token_set": bool(os.environ.get("BOT_TOKEN")),
     }
 
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={"ok": False, "error": exc.detail},
-    )
+    return JSONResponse(status_code=exc.status_code, content={"ok": False, "error": exc.detail})
 
 
-# =========================
-# ISHGA TUSHIRISH
-# =========================
 if __name__ == "__main__":
-    # Parol xeshini yaratish: python viero_backend.py --hash-password "parol"
     if len(sys.argv) >= 3 and sys.argv[1] == "--hash-password":
         print(hash_password(sys.argv[2]))
         sys.exit(0)
 
     import uvicorn
 
-    uvicorn.run(
-        app,
-        host="0.0.0.0",
-        port=LOCAL_PORT,
-        log_level="info",
-    )
+    uvicorn.run(app, host="0.0.0.0", port=LOCAL_PORT, log_level="info")
