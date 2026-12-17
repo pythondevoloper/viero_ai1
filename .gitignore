@@ -11,3 +11,13 @@ env.aws.txt
 data/
 *.zip
 current_url.txt.bak
+certs/
+*.bak*
+*.save
+dev_v1_ai_studio.html
+
+certs/
+*.bak*
+*.save
+dev_v1_ai_studio.html
+.env*
