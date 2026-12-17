@@ -99,7 +99,6 @@ jobs:
           set -uo pipefail
           URL=""
 
-          # localhost.run free tier bir vaqtda ko'p ulanishni sekinlashtiradi — stagger qilamiz
           case "${{ matrix.tier }}" in
             standart) sleep 20 ;;
             max)      sleep 60 ;;
@@ -116,7 +115,7 @@ jobs:
           fi
 
           if [ -z "$URL" ]; then
-            for attempt in 1 2 3 4; do
+            for attempt in 1 2 3; do
               echo "=== localhost.run urinishi: $attempt ==="
               rm -f tunnel.log
               pkill -f "ssh.*localhost.run" 2>/dev/null || true
@@ -126,32 +125,30 @@ jobs:
                 -R 80:127.0.0.1:${LOCAL_PORT} nokey@localhost.run > tunnel.log 2>&1 &
               SSH_PID=$!
 
-              for i in $(seq 1 40); do
-                # a9977918dfce9e.app.lhr.life kabi ko'p darajali subdomenlarni ham ushlaydi
-                URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.lhr\.life' tunnel.log \
-                  | head -1 | tr -d '[].,)' || true)
+              for i in $(seq 1 30); do
+                # Nuqtalarni o'chirmasdan, to'liq domenni olamiz
+                URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.lhr\.life' tunnel.log | head -1 || true)
 
                 if [ -z "$URL" ]; then
                   URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.localhost\.run' tunnel.log \
                     | grep -v 'admin\.localhost\.run' \
                     | grep -v '^https://localhost\.run$' \
-                    | head -1 | tr -d '[].,)' || true)
+                    | head -1 || true)
                 fi
+
+                # Ba'zan qavs yoki nuqta qo'shilib qolishi mumkin — faqat oxirini tozalaymiz
+                URL=$(echo "$URL" | sed 's/[][)(.,;]*$//')
 
                 if [ -n "$URL" ]; then
                   echo "URL topildi: $URL"
-                  # Free tier sekinlashtirganda 30s kutamiz, kerak bo'lsa 2 marta tekshiramiz
-                  if curl -fsS --max-time 30 "${URL}/health" >/dev/null 2>&1; then
+                  if curl -fsS --max-time 120 "${URL}/health" >/dev/null 2>&1; then
                     echo "Tunnel tasdiqlandi: $URL"
                     break
-                  fi
-                  sleep 5
-                  if curl -fsS --max-time 30 "${URL}/health" >/dev/null 2>&1; then
-                    echo "Tunnel tasdiqlandi (2-tekshiruv): $URL"
-                    break
+                  else
+                    echo "Hali javob yo'q, kutilmoqda..."
                   fi
                 fi
-                sleep 2
+                sleep 3
               done
 
               if [ -n "$URL" ] && [[ "$URL" != *"admin.localhost.run"* ]]; then
