@@ -110,12 +110,13 @@ jobs:
           for attempt in 1 2 3 4 5; do
             echo "=== Cloudflare tunnel urinishi: $attempt ==="
             rm -f tunnel.log
-            ./cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:${LOCAL_PORT}" > tunnel.log 2>&1 &
+            ./cloudflared tunnel --no-autoupdate --protocol http2 --url "http://127.0.0.1:${LOCAL_PORT}" > tunnel.log 2>&1 &
             CF_PID=$!
 
             for i in $(seq 1 45); do
-              if grep -qE "429|Tunnelstore request failed|failed to request|context deadline|error" tunnel.log; then
-                echo "Cloudflare xato qaytardi:"
+              # Faqat haqiqiy fatal/rate-limit xatolarni tekshiramiz (WRN error= emas!)
+              if grep -qE "status 429|Tunnelstore request failed|failed to unmarshal|context deadline exceeded|failed to request quick Tunnel" tunnel.log; then
+                echo "Cloudflare fatal xato qaytardi:"
                 tail -n 20 tunnel.log || true
                 kill $CF_PID 2>/dev/null || true
                 break
@@ -124,7 +125,7 @@ jobs:
               URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' tunnel.log | head -1 || true)
               if [ -n "$URL" ]; then
                 echo "URL topildi: $URL"
-                if curl -fsS --max-time 20 "${URL}/health" >/dev/null 2>&1; then
+                if curl -fsS --max-time 15 "${URL}/health" >/dev/null 2>&1; then
                   echo "Tunnel tasdiqlandi: $URL"
                   break
                 fi
@@ -137,6 +138,7 @@ jobs:
             fi
 
             echo "Urinish muvaffaqiyatsiz, kutib qayta urinamiz..."
+            tail -n 15 tunnel.log || true
             kill $CF_PID 2>/dev/null || true
             sleep $((attempt * 20 + RANDOM % 15))
           done
