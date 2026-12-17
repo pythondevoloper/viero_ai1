@@ -1,1 +1,1 @@
-standart:https://shield-apr-freeze-meets.trycloudflare.com
+max:https://kate-turtle-positions-gtk.trycloudflare.com
