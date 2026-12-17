@@ -59,13 +59,36 @@ jobs:
           python -m pip install --upgrade pip
           pip install fastapi uvicorn httpx pydantic requests
 
-      - name: Install Ollama
+      - name: Install Ollama and warm up model
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
+
+          export OLLAMA_HOST=127.0.0.1:11434
+          export OLLAMA_KEEP_ALIVE=30m
+          export OLLAMA_MAX_LOADED_MODELS=1
+          export OLLAMA_NUM_PARALLEL=1
+          export OLLAMA_FLASH_ATTENTION=1
+
           nohup ollama serve > ollama.log 2>&1 &
-          sleep 8
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
+              echo "Ollama server tayyor"
+              break
+            fi
+            sleep 2
+          done
+
           ollama pull "${{ matrix.model }}"
           ollama list
+
+          echo "Modelni RAM ga isitish (warmup): ${{ matrix.model }}"
+          curl -s --max-time 180 -X POST http://127.0.0.1:11434/api/generate \
+            -H "Content-Type: application/json" \
+            -d "{\"model\":\"${{ matrix.model }}\",\"prompt\":\"Salom\",\"stream\":false,\"keep_alive\":\"30m\",\"options\":{\"num_predict\":16}}" \
+            | head -c 500 || true
+          echo ""
+          echo "Warmup tugadi"
 
       - name: Start Viero backend
         env:
@@ -114,7 +137,6 @@ jobs:
             CF_PID=$!
 
             for i in $(seq 1 45); do
-              # Faqat haqiqiy fatal/rate-limit xatolarni tekshiramiz (WRN error= emas!)
               if grep -qE "status 429|Tunnelstore request failed|failed to unmarshal|context deadline exceeded|failed to request quick Tunnel" tunnel.log; then
                 echo "Cloudflare fatal xato qaytardi:"
                 tail -n 20 tunnel.log || true
