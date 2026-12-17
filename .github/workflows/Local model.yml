@@ -1,3 +1,5 @@
+cd ~/viero_ai
+cat > ".github/workflows/Local model.yml" <<'YAML'
 name: Local model
 
 on:
@@ -27,13 +29,10 @@ jobs:
         include:
           - tier: standart
             model: "qwen3:4b"
-            swap_gb: 0
           - tier: max
             model: "qwen2.5-coder:7b"
-            swap_gb: 0
           - tier: ultra
             model: "deepseek-r1:8b"
-            swap_gb: 0
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,26 +47,7 @@ jobs:
 
       - name: Show runner resources
         run: |
-          echo "=== CPU ==="; nproc
-          echo "=== RAM ==="; free -h
-          echo "=== DISK ==="; df -h /
-          echo "=== SWAP ==="; swapon --show || true
-
-      - name: Setup small swap (xavfsiz)
-        run: |
-          SWAP_GB=${{ matrix.swap_gb }}
-          if [ "${SWAP_GB}" -gt 0 ]; then
-            sudo swapoff /swapfile 2>/dev/null || true
-            sudo rm -f /swapfile 2>/dev/null || true
-            (sudo fallocate -l "${SWAP_GB}G" /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=$((SWAP_GB * 1024))) || true
-            if [ -f /swapfile ]; then
-              sudo chmod 600 /swapfile || true
-              sudo mkswap /swapfile || true
-              sudo swapon /swapfile || true
-            fi
-          fi
-          free -h
-          swapon --show || true
+          nproc; free -h; df -h /
 
       - name: Install dependencies
         run: |
@@ -79,10 +59,8 @@ jobs:
           curl -fsSL https://ollama.com/install.sh | sh
           nohup ollama serve > ollama.log 2>&1 &
           sleep 8
-          echo "Ollama model: ${{ matrix.model }}"
           ollama pull "${{ matrix.model }}"
           ollama list
-          df -h /
 
       - name: Start Viero backend
         env:
@@ -102,19 +80,16 @@ jobs:
           nohup python viero_backend.py > backend.log 2>&1 &
           for i in $(seq 1 60); do
             if curl -fsS "http://127.0.0.1:${LOCAL_PORT}/health" >/dev/null 2>&1; then
-              echo "Backend ishga tushdi"
+              echo "Backend tayyor"
               break
             fi
             sleep 2
           done
-          curl -s "http://127.0.0.1:${LOCAL_PORT}/health" || true
 
-      - name: Cloudflare tunnel (tashqaridan ulanish uchun)
+      - name: Tunnel (localhost.run + validatsiya)
         id: tunnel
         shell: bash
         env:
-          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
-          CLOUDFLARE_PUBLIC_URL: ${{ secrets.CLOUDFLARE_PUBLIC_URL }}
           LOCAL_PORT: ${{ env.LOCAL_PORT }}
         run: |
           set -uo pipefail
@@ -125,104 +100,70 @@ jobs:
             standart) sleep 10 ;;
           esac
 
-          if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
-            echo "Named Tunnel ishlatilmoqda..."
-            curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
-            chmod +x ./cloudflared
-            nohup ./cloudflared tunnel --no-autoupdate run --token "$CLOUDFLARE_TUNNEL_TOKEN" > tunnel.log 2>&1 &
-            URL="${CLOUDFLARE_PUBLIC_URL:-}"
-          fi
+          rm -f tunnel.log
+          nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            -o ServerAliveInterval=60 -o ExitOnForwardFailure=yes \
+            -R 80:127.0.0.1:${LOCAL_PORT} nokey@localhost.run > tunnel.log 2>&1 &
 
-          if [ -z "$URL" ]; then
-            echo "localhost.run orqali tunnel ochilmoqda..."
-            rm -f tunnel.log
-            nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-              -o ServerAliveInterval=60 \
-              -R 80:127.0.0.1:${LOCAL_PORT} nokey@localhost.run > tunnel.log 2>&1 &
-            for i in $(seq 1 30); do
-              URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.(lhr\.life|localhost\.run)' tunnel.log | head -1 || true)
-              [ -n "$URL" ] && break
-              sleep 2
-            done
-          fi
+          for i in $(seq 1 40); do
+            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.lhr\.life' tunnel.log | head -1 || true)
+            if [ -z "$URL" ]; then
+              URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.localhost\.run' tunnel.log \
+                | grep -v 'admin\.localhost\.run' \
+                | grep -v '^https://localhost\.run$' \
+                | head -1 || true)
+            fi
+            if [ -n "$URL" ]; then
+              if curl -fsS --max-time 5 "${URL}/health" >/dev/null 2>&1; then
+                echo "Tunnel tayyor: $URL"
+                break
+              else
+                echo "Kutilmoqda: $URL"
+                URL=""
+              fi
+            fi
+            sleep 2
+          done
 
-          if [ -z "$URL" ]; then
-            echo "Cloudflare quick tunnel (fallback)..."
-            curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
-            chmod +x ./cloudflared
-            for attempt in 1 2 3; do
-              rm -f tunnel.log
-              ./cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:${LOCAL_PORT}" > tunnel.log 2>&1 &
-              CF_PID=$!
-              for i in $(seq 1 20); do
-                if grep -qE "429|Tunnelstore request failed|failed to request" tunnel.log; then
-                  cat tunnel.log
-                  kill $CF_PID 2>/dev/null || true
-                  break
-                fi
-                URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' tunnel.log | head -1 || true)
-                [ -n "$URL" ] && break
-                sleep 2
-              done
-              [ -n "$URL" ] && break
-              sleep $(( attempt * 10 + RANDOM % 15 ))
-            done
-          fi
-
-          if [ -z "$URL" ]; then
-            echo "XATO: Tunnel URL olinmadi."
+          if [ -z "$URL" ] || [[ "$URL" == *"admin.localhost.run"* ]]; then
+            echo "XATO: haqiqiy tunnel URL olinmadi"
             cat tunnel.log || true
             exit 1
           fi
 
-          echo "Tunnel URL: $URL"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
-          sleep 3
-          curl -fsS "${URL}/health" || curl -I "${URL}" || true
 
-      - name: Publish current_url.txt
+      - name: Publish url file
         if: steps.tunnel.outputs.url != ''
         env:
           TUNNEL_URL: ${{ steps.tunnel.outputs.url }}
           TIER: ${{ matrix.tier }}
         run: |
           set -euo pipefail
+          if [[ "$TUNNEL_URL" == *"admin.localhost.run"* ]]; then
+            echo "XATO: admin.localhost.run rad etildi"
+            exit 1
+          fi
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
           for attempt in $(seq 1 10); do
-            echo "=== Publish urinishi: $attempt ==="
             git fetch origin main
             git checkout -B main origin/main
-
             printf "%s:%s\n" "$TIER" "$TUNNEL_URL" > "url_${TIER}.txt"
             printf "%s:%s\n" "$TIER" "$TUNNEL_URL" > "current_url.txt"
-
             git add "url_${TIER}.txt" "current_url.txt"
-            if git diff --cached --quiet; then
-              echo "O'zgarish yo'q"
-              exit 0
-            fi
-
+            if git diff --cached --quiet; then exit 0; fi
             git commit -m "update url (${TIER})"
-            if git push origin HEAD:main; then
-              echo "Muvaffaqiyatli yozildi: ${TIER} -> ${TUNNEL_URL}"
-              exit 0
-            fi
-
-            echo "Push konflikti, qayta urinish..."
+            if git push origin HEAD:main; then exit 0; fi
             sleep $((RANDOM % 5 + 3))
           done
-
-          echo "XATO: 10 urinishdan keyin ham push bo'lmadi"
           exit 1
 
       - name: Keep alive
-        env:
-          LOCAL_PORT: ${{ env.LOCAL_PORT }}
         run: |
           while true; do
             date
             curl -fsS "http://127.0.0.1:${LOCAL_PORT}/health" || true
             sleep 300
           done
+YAML
