@@ -1,11 +1,10 @@
-cd ~/viero_ai
-cat > ".github/workflows/Local model.yml" <<'YAML'
 name: Local model
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
     paths-ignore:
       - 'current_url.txt'
       - 'url_*.txt'
@@ -47,7 +46,9 @@ jobs:
 
       - name: Show runner resources
         run: |
-          nproc; free -h; df -h /
+          echo "CPU: $(nproc)"
+          free -h
+          df -h /
 
       - name: Install dependencies
         run: |
@@ -91,6 +92,8 @@ jobs:
         shell: bash
         env:
           LOCAL_PORT: ${{ env.LOCAL_PORT }}
+          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+          CLOUDFLARE_PUBLIC_URL: ${{ secrets.CLOUDFLARE_PUBLIC_URL }}
         run: |
           set -uo pipefail
           URL=""
@@ -100,30 +103,41 @@ jobs:
             standart) sleep 10 ;;
           esac
 
-          rm -f tunnel.log
-          nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-            -o ServerAliveInterval=60 -o ExitOnForwardFailure=yes \
-            -R 80:127.0.0.1:${LOCAL_PORT} nokey@localhost.run > tunnel.log 2>&1 &
+          if [ -n "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]; then
+            echo "Named Tunnel ishlatilmoqda..."
+            curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+            chmod +x ./cloudflared
+            nohup ./cloudflared tunnel --no-autoupdate run --token "$CLOUDFLARE_TUNNEL_TOKEN" > tunnel.log 2>&1 &
+            URL="${CLOUDFLARE_PUBLIC_URL:-}"
+          fi
 
-          for i in $(seq 1 40); do
-            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.lhr\.life' tunnel.log | head -1 || true)
-            if [ -z "$URL" ]; then
-              URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.localhost\.run' tunnel.log \
-                | grep -v 'admin\.localhost\.run' \
-                | grep -v '^https://localhost\.run$' \
-                | head -1 || true)
-            fi
-            if [ -n "$URL" ]; then
-              if curl -fsS --max-time 5 "${URL}/health" >/dev/null 2>&1; then
-                echo "Tunnel tayyor: $URL"
-                break
-              else
-                echo "Kutilmoqda: $URL"
-                URL=""
+          if [ -z "$URL" ]; then
+            echo "localhost.run orqali tunnel ochilmoqda..."
+            rm -f tunnel.log
+            nohup ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+              -o ServerAliveInterval=60 -o ExitOnForwardFailure=yes \
+              -R 80:127.0.0.1:${LOCAL_PORT} nokey@localhost.run > tunnel.log 2>&1 &
+
+            for i in $(seq 1 40); do
+              URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.lhr\.life' tunnel.log | head -1 || true)
+              if [ -z "$URL" ]; then
+                URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.localhost\.run' tunnel.log \
+                  | grep -v 'admin\.localhost\.run' \
+                  | grep -v '^https://localhost\.run$' \
+                  | head -1 || true)
               fi
-            fi
-            sleep 2
-          done
+              if [ -n "$URL" ]; then
+                if curl -fsS --max-time 5 "${URL}/health" >/dev/null 2>&1; then
+                  echo "Tunnel tayyor: $URL"
+                  break
+                else
+                  echo "Kutilmoqda: $URL"
+                  URL=""
+                fi
+              fi
+              sleep 2
+            done
+          fi
 
           if [ -z "$URL" ] || [[ "$URL" == *"admin.localhost.run"* ]]; then
             echo "XATO: haqiqiy tunnel URL olinmadi"
@@ -144,17 +158,28 @@ jobs:
             echo "XATO: admin.localhost.run rad etildi"
             exit 1
           fi
+
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           for attempt in $(seq 1 10); do
             git fetch origin main
             git checkout -B main origin/main
+
             printf "%s:%s\n" "$TIER" "$TUNNEL_URL" > "url_${TIER}.txt"
             printf "%s:%s\n" "$TIER" "$TUNNEL_URL" > "current_url.txt"
+
             git add "url_${TIER}.txt" "current_url.txt"
-            if git diff --cached --quiet; then exit 0; fi
+            if git diff --cached --quiet; then
+              echo "O'zgarish yo'q"
+              exit 0
+            fi
+
             git commit -m "update url (${TIER})"
-            if git push origin HEAD:main; then exit 0; fi
+            if git push origin HEAD:main; then
+              echo "Saqlandi: ${TIER} -> ${TUNNEL_URL}"
+              exit 0
+            fi
             sleep $((RANDOM % 5 + 3))
           done
           exit 1
@@ -166,4 +191,3 @@ jobs:
             curl -fsS "http://127.0.0.1:${LOCAL_PORT}/health" || true
             sleep 300
           done
-YAML
