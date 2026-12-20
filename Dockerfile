@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements_backend.txt
 
 RUN mkdir -p /app/data
 COPY viero_backend.py .
+COPY viero_cli.py .
 COPY viero_schema.sql .
 COPY telegram_tarif_bot.py .
 COPY dev_v1_ai.html .

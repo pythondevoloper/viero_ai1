@@ -20,8 +20,16 @@ if [ ! -f .env.aws ]; then
   echo " Uni hoziroq saqlang. Keyin .env.aws dan o'zgartirish mumkin."
   echo "=============================================================="
 fi
-if ! grep -Eq '^VIERO_SECRET_KEY=.{32,}' .env.aws || ! grep -Eq '^VIERO_ADMIN_PIN=.{8,}' .env.aws; then
-  echo "XATO: .env.aws da VIERO_SECRET_KEY (>=32 belgi) va VIERO_ADMIN_PIN (>=8 belgi) bo'lishi shart." >&2
+if ! grep -Eq '^VIERO_BOT_SECRET=.{32,}' .env.aws; then
+  BOT_SECRET=$(openssl rand -base64 48 | tr -d '\n=+/')
+  if grep -q '^VIERO_BOT_SECRET=' .env.aws; then
+    sed -i "s|^VIERO_BOT_SECRET=.*|VIERO_BOT_SECRET=${BOT_SECRET}|" .env.aws
+  else
+    echo "VIERO_BOT_SECRET=${BOT_SECRET}" >> .env.aws
+  fi
+fi
+if ! grep -Eq '^VIERO_SECRET_KEY=.{32,}' .env.aws || ! grep -Eq '^VIERO_BOT_SECRET=.{32,}' .env.aws || ! grep -Eq '^VIERO_ADMIN_PIN=.{8,}' .env.aws; then
+  echo "XATO: .env.aws da VIERO_SECRET_KEY (>=32), VIERO_BOT_SECRET (>=32) va VIERO_ADMIN_PIN (>=8) bo'lishi shart." >&2
   exit 1
 fi
 

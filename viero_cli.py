@@ -8,13 +8,16 @@ Ishga tushirish:
     python viero_cli.py
 """
 import difflib
+import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 
 if os.name == "nt":
@@ -216,27 +219,122 @@ def call_anthropic_loop(messages: list, system_prompt: str, api_key: str) -> str
 
 
 LICENSE_FILE = Path.home() / ".viero_license"
+CLI_API_URL = os.environ.get("VIERO_API_URL", "https://viero.uz").rstrip("/")
 
 
-def verify_max_or_ultra_license() -> str:
-    key = os.environ.get("VIERO_LICENSE_KEY", "").strip().upper()
-    if not key and LICENSE_FILE.is_file():
-        key = LICENSE_FILE.read_text(encoding="utf-8", errors="replace").strip().upper()
-    if not key:
-        print(f"{YELLOW}Viero CLI faqat Max va Ultra tariflarida ishlaydi.{RESET}")
-        key = input("Max yoki Ultra aktivatsiya kodini kiriting (masalan MAX-2026-XXXX): ").strip().upper()
-    if (key.startswith("MAX-2026-") or key.startswith("PLUS-2026-")) and len(key) >= 12:
-        LICENSE_FILE.write_text(key, encoding="utf-8")
-        return "MAX"
-    if key.startswith("ULTRA-2026-") and len(key) >= 13:
-        LICENSE_FILE.write_text(key, encoding="utf-8")
-        return "ULTRA"
-    print(f"{RED}Kirish rad etildi:{RESET} Standart tarifida Viero CLI ishlamaydi. Max yoki Ultra kodini oling.")
-    sys.exit(1)
+class CliApiError(RuntimeError):
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+def get_device_id() -> str:
+    raw = f"{platform.system()}|{platform.machine()}|{platform.node()}|{uuid.getnode()}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def cli_api_post(path: str, payload: dict) -> dict:
+    req = urllib.request.Request(
+        f"{CLI_API_URL}{path}",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = f"Server xatosi ({exc.code})"
+        try:
+            body = json.loads(exc.read().decode("utf-8"))
+            detail = str(body.get("detail") or body.get("error") or detail)
+        except Exception:
+            pass
+        raise CliApiError(detail, exc.code) from exc
+    except urllib.error.URLError as exc:
+        raise CliApiError(f"Server bilan aloqa yo'q: {exc.reason}") from exc
+    except (TimeoutError, OSError) as exc:
+        raise CliApiError(f"Server bilan aloqa yo'q: {exc}") from exc
+
+
+def save_license_key(license_key: str) -> None:
+    try:
+        LICENSE_FILE.write_text(json.dumps({"license_key": license_key}), encoding="utf-8")
+        try:
+            LICENSE_FILE.chmod(0o600)
+        except OSError:
+            pass
+    except OSError:
+        pass
+
+
+def load_license_key() -> str:
+    env_key = os.environ.get("VIERO_LICENSE_KEY", "").strip()
+    if env_key:
+        return env_key
+    if not LICENSE_FILE.is_file():
+        return ""
+    try:
+        raw = LICENSE_FILE.read_text(encoding="utf-8", errors="replace").strip()
+        if not raw:
+            return ""
+        if raw.startswith("{"):
+            data = json.loads(raw)
+            return str(data.get("license_key") or "").strip()
+        return ""
+    except Exception:
+        return ""
+
+
+def verify_or_activate_license() -> str:
+    device_id = get_device_id()
+    license_key = load_license_key()
+    if license_key:
+        try:
+            data = cli_api_post("/api/cli/verify", {"license_key": license_key, "device_id": device_id})
+            if data.get("valid") is True:
+                return str(data.get("plan_name") or data.get("plan_key") or "Max").upper()
+            raise CliApiError("Litsenziya tasdiqlanmadi")
+        except CliApiError as exc:
+            if exc.status is None:
+                print(f"{RED}Server tekshiruvi amalga oshmadi:{RESET} {exc}")
+                print("Viero CLI faqat server litsenziyasini tasdiqlagandan keyin ishlaydi.")
+                sys.exit(1)
+            if os.environ.get("VIERO_LICENSE_KEY", "").strip():
+                print(f"{RED}Litsenziya rad etildi:{RESET} {exc}")
+                sys.exit(1)
+            print(f"{YELLOW}Saqlangan litsenziya yaroqsiz:{RESET} {exc}")
+            try:
+                LICENSE_FILE.unlink()
+            except OSError:
+                pass
+
+    if not sys.stdin.isatty():
+        print(f"{RED}Litsenziya topilmadi.{RESET} VIERO_LICENSE_KEY yoki aktivatsiya kodini kiriting.")
+        sys.exit(1)
+    print(f"{YELLOW}Viero CLI faqat Max va Ultra tariflarida ishlaydi.{RESET}")
+    code = input("Max yoki Ultra aktivatsiya kodini kiriting: ").strip().upper()
+    if not code:
+        print(f"{RED}Kirish rad etildi.{RESET} Aktivatsiya kodi kiritilmadi.")
+        sys.exit(1)
+    try:
+        data = cli_api_post("/api/cli/activate", {"code": code, "device_id": device_id})
+    except CliApiError as exc:
+        print(f"{RED}Kirish rad etildi:{RESET} {exc}")
+        sys.exit(1)
+    new_key = str(data.get("license_key") or "").strip()
+    if not new_key:
+        print(f"{RED}Kirish rad etildi:{RESET} Server litsenziya kalitini qaytarmadi.")
+        sys.exit(1)
+    save_license_key(new_key)
+    plan_name = str(data.get("plan_name") or data.get("plan_key") or "Max").upper()
+    expires = data.get("expires_at") or ""
+    print(f"{GREEN}? Litsenziya faollashtirildi: {plan_name}{RESET}" + (f" (amal qiladi: {expires[:10]})" if expires else ""))
+    return plan_name
 
 
 def main():
-    plan_tier = verify_max_or_ultra_license()
+    plan_tier = verify_or_activate_license()
     print(f"{BOLD}{CYAN}Viero CLI v2.0 [{plan_tier}]{RESET} — Kompyuter fayllari bilan ishlovchi haqiqiy terminal agenti")
     print(f"{DIM}Ishchi papka: {WORKSPACE_ROOT}{RESET}")
     viero_md = load_viero_md()

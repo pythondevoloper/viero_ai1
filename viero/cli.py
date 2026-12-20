@@ -13,7 +13,7 @@ def safe_path(base: Path, target: str) -> Path:
     """Ruxsat etilgan papkadan chiqib ketishni bloklaydi."""
     base = base.resolve()
     p = (base / target).resolve()
-    if not str(p).startswith(str(base)):
+    if p != base and base not in p.parents:
         raise ValueError(f"Ruxsat etilmagan yo'l: {target}")
     for pat in DENY_PATTERNS:
         if pat in target:

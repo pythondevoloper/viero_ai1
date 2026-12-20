@@ -17,7 +17,9 @@ service cloud.firestore {
     }
 
     match /support_tickets/{ticketId} {
-      allow create: if request.auth != null && request.auth.token.email_verified == true;
+      allow create: if request.auth != null
+          && request.auth.token.email_verified == true
+          && request.resource.data.uid == request.auth.uid;
       allow read: if request.auth != null && resource.data.uid == request.auth.uid;
     }
   }

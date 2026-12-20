@@ -7605,7 +7605,7 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
       scroller.scrollTop = scroller.scrollHeight;
     }
 
-    const TELEGRAM_BOT_USERNAME = "YOUR_BOT_USERNAME"; // Masalan: dev_v1_tarif_bot
+    let TELEGRAM_BOT_USERNAME = (window.VIERO_TELEGRAM_BOT_USERNAME || "").trim().replace(/^@/, "");
     // Admin panel faqat shu domenda ochiladi; PIN serverda tekshiriladi (klientda saqlanmaydi)
     const ADMIN_HOST = "admin.viero.uz";
     const MAIN_HOSTS = ["viero.uz", "www.viero.uz"];
@@ -7627,7 +7627,7 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
         if (lv) lv.classList.remove("hidden");
         if (dv) dv.classList.add("hidden");
       }
-      if (!r.ok) throw new Error((data && data.detail) || ("Xato " + r.status));
+      if (!r.ok) throw new Error((data && (data.error || data.detail)) || ("Xato " + r.status));
       return data;
     }
 
@@ -7637,11 +7637,134 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
       ultra: { name: "Ultra", tokens: 25000, price: "Narxi keyinroq belgilanadi" }
     };
 
-    function openTelegramForPlan(planKey) {
-      const botUser = TELEGRAM_BOT_USERNAME;
-      const url = `https://t.me/${botUser}?start=buy_${planKey}`;
-      window.open(url, "_blank", "noopener");
-      showToast(`${PLANS[planKey].name} uchun Telegram bot ochildi — karta raqamga to'lab chek yuboring!`);
+    let _serverPlanKey = "";
+    let _lastMeSyncAt = 0;
+    let _meSyncPromise = null;
+
+    function applyServerPlanPayload(d) {
+      if (!d || !d.plan_key) return;
+      const planKey = d.plan_key === "max" ? "plus" : d.plan_key;
+      if (!PLANS[planKey]) return;
+      _serverPlanKey = planKey;
+      try {
+        localStorage.setItem(PLAN_STORAGE_KEY, planKey);
+        if (d.plan_expires_at) {
+          const expMs = Date.parse(d.plan_expires_at);
+          if (Number.isFinite(expMs)) localStorage.setItem(PLAN_EXPIRY_KEY, String(expMs));
+        } else if (planKey === "standart") {
+          localStorage.removeItem(PLAN_EXPIRY_KEY);
+        }
+      } catch (_) {}
+      if (typeof d.tokens === "number" && Number.isFinite(d.tokens)) setGlobalTokens(d.tokens);
+      if (planKey === "standart") {
+        try { localStorage.removeItem(PLAN_EXPIRY_KEY); } catch (_) {}
+      }
+      renderPlansModalState();
+      updateVieroDevBadge();
+    }
+
+    function applyServerMePayload(d) {
+      if (!d) return;
+      try {
+        if (d.last_daily_bonus_date) localStorage.setItem(DAILY_BONUS_KEY, d.last_daily_bonus_date);
+        else localStorage.removeItem(DAILY_BONUS_KEY);
+      } catch (_) {}
+      applyServerPlanPayload(d);
+    }
+
+    async function getVieroIdToken(forceRefresh = false) {
+      try {
+        if (typeof fbAuth === "undefined" || !fbAuth || !fbAuth.currentUser) return "";
+        return await fbAuth.currentUser.getIdToken(Boolean(forceRefresh));
+      } catch (_) {
+        return "";
+      }
+    }
+
+    async function authFetch(path, opts = {}) {
+      const token = await getVieroIdToken();
+      if (!token) throw new Error("Avval hisobingizga kiring.");
+      const headers = { ...(opts.headers || {}), Authorization: "Bearer " + token };
+      if (opts.body !== undefined && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+      return fetch(vieroApi(path), { ...opts, headers });
+    }
+
+    async function syncMeFromServer({ force = false, silent = false } = {}) {
+      const now = Date.now();
+      if (!force && now - _lastMeSyncAt < 10000) return null;
+      if (!force && _meSyncPromise) return _meSyncPromise;
+      const task = (async () => {
+        let token = await getVieroIdToken(false);
+        if (!token) return null;
+        try {
+          let r = await fetch(vieroApi("/api/me"), { headers: { Authorization: "Bearer " + token } });
+          if (r.status === 401) {
+            const fresh = await getVieroIdToken(true);
+            if (fresh && fresh !== token) {
+              token = fresh;
+              r = await fetch(vieroApi("/api/me"), { headers: { Authorization: "Bearer " + token } });
+            }
+          }
+          let d = {};
+          try { d = await r.json(); } catch (_) {}
+          _lastMeSyncAt = Date.now();
+          if (r.status === 503) return null;
+          if (!r.ok) {
+            if (!silent) showToast(d.detail || d.error || ("Server xatosi " + r.status));
+            return null;
+          }
+          applyServerMePayload(d);
+          return d;
+        } catch (_) {
+          if (!silent) showToast("Server bilan aloqa yo'q.");
+          return null;
+        }
+      })();
+      _meSyncPromise = task;
+      try { return await task; } finally { if (_meSyncPromise === task) _meSyncPromise = null; }
+    }
+    window.vieroGetIdToken = getVieroIdToken;
+    window.vieroAuthFetch = authFetch;
+    window.vieroSyncMeFromServer = syncMeFromServer;
+
+    async function openTelegramForPlan(planKey) {
+      const plan = PLANS[planKey];
+      if (!plan) return;
+      if (planKey !== "plus" && planKey !== "ultra") {
+        showToast("Telegram to'lovi faqat Max va Ultra tariflarida ishlaydi.");
+        return;
+      }
+      const popup = window.open("", "_blank");
+      if (popup) { try { popup.opener = null; } catch (_) {} }
+      try {
+        const r = await authFetch("/api/telegram/start-link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan_key: planKey })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          if (popup) popup.close();
+          showToast(d.error || d.detail || "Telegram havolasini olishda xato");
+          return;
+        }
+        const target = d.url || (d.bot_username && d.token ? `https://t.me/${d.bot_username}?start=buy_${d.token}` : "");
+        if (!target) {
+          if (popup) popup.close();
+          showToast("Telegram bot havolasi topilmadi (TELEGRAM_BOT_USERNAME sozlanmagan).");
+          return;
+        }
+        if (d.bot_username) {
+          TELEGRAM_BOT_USERNAME = String(d.bot_username).replace(/^@/, "");
+          window.VIERO_TELEGRAM_BOT_USERNAME = TELEGRAM_BOT_USERNAME;
+        }
+        if (popup) popup.location.href = target;
+        else window.open(target, "_blank", "noopener");
+        showToast(`${plan.name} uchun Telegram bot ochildi — to'lovni tasdiqlang!`);
+      } catch (_) {
+        if (popup) popup.close();
+        showToast("Server bilan aloqa yo'q. Birozdan keyin urinib ko'ring.");
+      }
     }
 
     async function redeemActivationCode(rawCode) {
@@ -7651,17 +7774,22 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
         return false;
       }
       try {
-        const r = await fetch(vieroApi("/api/codes/redeem"), {
+        const r = await authFetch("/api/codes/redeem", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ code })
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) {
-          showToast(d.detail || "Kod noto'g'ri yoki allaqachon ishlatilgan.");
+          showToast(d.error || d.detail || "Kod noto'g'ri yoki allaqachon ishlatilgan.");
           return false;
         }
-        selectPlan(d.plan_key);
+        applyServerPlanPayload(d);
+        if (typeof syncMeFromServer === "function") {
+          try { await syncMeFromServer({ force: true }); } catch (_) {}
+        }
+        document.getElementById("plans-modal")?.classList.add("hidden");
+        showToast(`${d.plan_name || PLANS[d.plan_key]?.name || "Tarif"} faollashtirildi!`);
         return true;
       } catch (_) {
         showToast("Server bilan aloqa yo'q. Birozdan keyin urinib ko'ring.");
@@ -7743,6 +7871,38 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
       `).join("");
     }
 
+    async function loadMySupportTickets() {
+      const token = await getVieroIdToken().catch(() => "");
+      if (!token) return;
+      try {
+        const r = await fetch(vieroApi("/api/support/tickets"), { headers: { Authorization: "Bearer " + token } });
+        if (r.status === 503) return;
+        if (!r.ok) return;
+        const rows = await r.json();
+        if (!Array.isArray(rows)) return;
+        const mapped = rows.map((t) => {
+          let createdAt = "";
+          if (t.created_at) {
+            const dt = new Date(t.created_at);
+            if (!Number.isNaN(dt.getTime())) {
+              createdAt = dt.toLocaleDateString("uz-UZ") + " " + dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+            }
+          }
+          return {
+            id: t.id || "#VR-0000",
+            category: t.category || "Murojaat",
+            contact: t.contact || "",
+            message: t.message || "",
+            plan: t.plan || "Standart",
+            status: t.status || "Yuborildi",
+            createdAt
+          };
+        });
+        saveSupportTickets(mapped);
+        renderSupportTickets();
+      } catch (_) {}
+    }
+
     async function renderAdminSupportTickets() {
       const box = document.getElementById("admin-support-tickets");
       const countEl = document.getElementById("admin-support-count");
@@ -7789,6 +7949,7 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
     const TOKEN_STORAGE_KEY = "dev_v1_global_tokens";
 
     function getActivePlan() {
+      if (_serverPlanKey && PLANS[_serverPlanKey]) return _serverPlanKey;
       try {
         const key = localStorage.getItem(PLAN_STORAGE_KEY);
         return key && PLANS[key] ? key : "standart";
@@ -7796,45 +7957,11 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
         return "standart";
       }
     }
+    window.vieroGetActivePlan = getActivePlan;
 
     const PLAN_EXPIRY_KEY = "viero_plan_expires_at";
     const DAILY_BONUS_KEY = "viero_daily_bonus_date";
     const USAGE_LOG_KEY = "viero_token_usage_log";
-
-    const MONTHLY_RESET_KEY = "viero_last_token_reset_month";
-
-    function checkAndApplyMonthlyTokenReset() {
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = now.getMonth(); // 0-indexed
-      const lastDay = new Date(year, month + 1, 0).getDate();
-      const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
-      const isLastDayLastHour = now.getDate() === lastDay && now.getHours() === 23;
-
-      let lastReset = "";
-      try { lastReset = localStorage.getItem(MONTHLY_RESET_KEY) || ""; } catch (_) {}
-
-      // Trigger on last day 23:00-23:59, or if a new month started without resetting previous month
-      const prevDate = new Date(year, month, 0);
-      const prevMonthKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
-      const missedPrevMonth = Boolean(lastReset && lastReset < prevMonthKey);
-
-      if ((isLastDayLastHour && lastReset !== monthKey) || missedPrevMonth) {
-        const targetKey = isLastDayLastHour ? monthKey : prevMonthKey;
-        const actPlan = typeof getActivePlan === "function" ? getActivePlan() : "standart";
-        const freshTokens = (PLANS[actPlan] && PLANS[actPlan].tokens) || 1000;
-        try { localStorage.setItem(MONTHLY_RESET_KEY, targetKey); } catch (_) {}
-        setGlobalTokens(freshTokens); // Replace completely (no rollover/addition)
-        logTokenUsage("OYLIK RESET", 0, freshTokens);
-        if (typeof renderPlansModalState === "function") renderPlansModalState();
-        if (typeof showToast === "function") {
-          showToast(`Oylik yangilanish: tokenlar ${PLANS[actPlan]?.name || "Standart"} tarifi bo'yicha (${freshTokens}) qayta tiklandi!`);
-        }
-      } else if (!lastReset) {
-        // Initialize marker on first visit without wiping initial balance
-        try { localStorage.setItem(MONTHLY_RESET_KEY, prevMonthKey); } catch (_) {}
-      }
-    }
 
     function logTokenUsage(modelName, cost, remaining) {
       try {
@@ -7849,20 +7976,15 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
 
     function selectPlan(planKey) {
       if (!PLANS[planKey]) return;
-      try {
-        localStorage.setItem(PLAN_STORAGE_KEY, planKey);
-        if (planKey === "standart") {
-          localStorage.removeItem(PLAN_EXPIRY_KEY);
-        } else {
-          const exp = Date.now() + 30 * 24 * 60 * 60 * 1000;
-          localStorage.setItem(PLAN_EXPIRY_KEY, String(exp));
-        }
-      } catch (_) {}
-      setGlobalTokens(PLANS[planKey].tokens);
-      renderPlansModalState();
-      updateVieroDevBadge();
-      document.getElementById("plans-modal").classList.add("hidden");
-      showToast(`${PLANS[planKey].name} tarifi faollashtirildi (${PLANS[planKey].tokens} token)`);
+      if (getActivePlan() === planKey) {
+        document.getElementById("plans-modal")?.classList.add("hidden");
+        return;
+      }
+      if (planKey === "plus" || planKey === "ultra") {
+        openTelegramForPlan(planKey);
+        return;
+      }
+      showToast("Tarif serverdagi tasdiq orqali o'zgartiriladi. Max/Ultra uchun Telegram to'lovidan foydalaning.");
     }
 
     function updateVieroDevBadge() {
@@ -8121,6 +8243,59 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
       if (effort === "High") return 15;
       return 25;
     }
+
+    async function spendTokensOnServer(resolvedModel, opts = {}) {
+      const effort = opts.effort || (typeof activeEffort !== "undefined" ? activeEffort : "Medium");
+      const payload = {
+        model: resolvedModel,
+        resolved_model: resolvedModel,
+        effort,
+        video_quality: opts.video_quality || (document.getElementById("video-quality-select")?.value || ""),
+        image_quality: opts.image_quality || (document.getElementById("image-quality-select")?.value || "")
+      };
+      const token = await getVieroIdToken().catch(() => "");
+      const headers = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = "Bearer " + token;
+      let r;
+      try {
+        r = await fetch(vieroApi("/api/tokens/spend"), {
+          method: "POST",
+          headers,
+          body: JSON.stringify(payload)
+        });
+      } catch (_) {
+        throw new Error("Server bilan aloqa yo'q. Token sarflanmadi.");
+      }
+      let d = {};
+      try { d = await r.json(); } catch (_) {}
+      if (r.ok) {
+        const left = typeof d.tokens === "number" ? d.tokens : Math.max(0, getGlobalTokens() - Number(d.cost || 0));
+        setGlobalTokens(left);
+        logTokenUsage(String(resolvedModel || "chat").toUpperCase(), Number(d.cost || 0), left);
+        return { ticket: d.usage_ticket || "", cost: Number(d.cost || 0), tokens: left, server: true };
+      }
+      if (r.status === 503) {
+        const cost = getModelTokenCost(resolvedModel, effort);
+        const cur = getGlobalTokens();
+        if (cur < cost) {
+          renderPlansModalState();
+          document.getElementById("plans-modal")?.classList.remove("hidden");
+          throw new Error("Tokenlaringiz yetarli emas!");
+        }
+        const left = cur - cost;
+        setGlobalTokens(left);
+        logTokenUsage(String(resolvedModel || "chat").toUpperCase(), cost, left);
+        return { ticket: "", cost, tokens: left, server: false, localFallback: true };
+      }
+      if (r.status === 401) throw new Error("Avval hisobingizga kiring.");
+      if (r.status === 402) {
+        renderPlansModalState();
+        document.getElementById("plans-modal")?.classList.remove("hidden");
+        throw new Error(d.detail || d.error || "Token balansingiz yetarli emas!");
+      }
+      throw new Error(d.detail || d.error || ("Token sarflashda xato (" + r.status + ")"));
+    }
+    window.vieroSpendTokens = spendTokensOnServer;
 
     function updateTokenUI() {
       const tokens = getGlobalTokens();
@@ -8865,29 +9040,8 @@ TELEGRAM_BOT_TOKEN=
 
     // ---------------- VIERO DEV: JONLI LLM (GitHub Actions + Ollama + Cloudflare Tunnel) ----------------
     const VIERO_LLM = {
-      owner: "pythondevoloper",          // GitHub username (repo PUBLIC bo'lishi kerak)
-      repo: "viero_ai",
-      branch: "main",
-      model: "qwen2.5-coder:7b",         // .github/workflows/viero-model.yml dagi MODEL bilan bir xil
-      refreshMs: (5 * 3600 + 10 * 60) * 1000,
-      systemPrompt: "Sen Viero Dev — dasturlash bo'yicha yordamchi AI'san. Foydalanuvchi qaysi tilda yozsa, shu tilda (asosan o'zbekcha) javob ber. Kod bersang, markdown ``` bloklarida ber. Qisqa, aniq va amaliy bo'l. Bilmasang, to'qima — bilmasligingni ayt.",
-      baseUrl: null,
-      fetchedAt: 0
+      systemPrompt: "Sen Viero Dev ? dasturlash bo'yicha yordamchi AI'san. Foydalanuvchi qaysi tilda yozsa, shu tilda (asosan o'zbekcha) javob ber. Kod bersang, markdown ``` bloklarida ber. Qisqa, aniq va amaliy bo'l. Bilmasang, to'qima ? bilmasligingni ayt."
     };
-
-    async function vieroLlmRefreshUrl() {
-      const api = `https://api.github.com/repos/${VIERO_LLM.owner}/${VIERO_LLM.repo}/contents/current_url.txt?ref=${VIERO_LLM.branch}&t=${Date.now()}`;
-      const r = await fetch(api, { headers: { Accept: "application/vnd.github.raw" } });
-      if (!r.ok) throw new Error("current_url.txt o'qilmadi (" + r.status + ")");
-      const u = (await r.text()).trim().replace(/\/$/, "");
-      if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(u)) throw new Error("Server hali ishga tushmagan");
-      VIERO_LLM.baseUrl = u;
-      VIERO_LLM.fetchedAt = Date.now();
-    }
-
-    async function vieroLlmEnsureUrl() {
-      if (!VIERO_LLM.baseUrl || Date.now() - VIERO_LLM.fetchedAt > VIERO_LLM.refreshMs) await vieroLlmRefreshUrl();
-    }
 
     function vieroLlmHistory(chat, limit = 10) {
       const msgs = [];
@@ -8899,22 +9053,43 @@ TELEGRAM_BOT_TOKEN=
       return [{ role: "system", content: VIERO_LLM.systemPrompt }].concat(msgs.slice(-limit));
     }
 
-    async function vieroLlmStream(messages, onChunk) {
+    async function vieroLlmStream(messages, onChunk, usageTicket) {
       const ctrl = new AbortController();
-      // 7B modelni CPU da yuklash va birinchi token uchun ko'proq vaqt; keyin 60s jim qolsa uzamiz
       let timer = setTimeout(() => ctrl.abort(), 150000);
       const bump = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), 60000); };
+      const token = await getVieroIdToken().catch(() => "");
+      const headers = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = "Bearer " + token;
+      if (usageTicket) headers["X-Usage-Ticket"] = usageTicket;
       try {
-        const r = await fetch(VIERO_LLM.baseUrl + "/api/chat", {
+        const r = await fetch(vieroApi("/api/chat"), {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model: VIERO_LLM.model, messages, stream: true, keep_alive: "24h", options: { num_ctx: 4096, temperature: 0.3 } }),
+          headers,
+          body: JSON.stringify({
+            model: "Neon 1.1",
+            messages,
+            stream: true,
+            usage_ticket: usageTicket || null
+          }),
           signal: ctrl.signal
         });
-        if (!r.ok) throw new Error("Server xatosi " + r.status);
+        if (!r.ok) {
+          let d = {};
+          try { d = await r.json(); } catch (_) {}
+          if (r.status === 401) throw new Error("Avval hisobingizga kiring.");
+          throw new Error(d.detail || d.error || ("Server xatosi " + r.status));
+        }
         const reader = r.body.getReader();
         const dec = new TextDecoder();
         let buf = "", full = "";
+        const consumeLine = (line) => {
+          if (!line.trim()) return;
+          let j;
+          try { j = JSON.parse(line); } catch (_) { return; }
+          if (j.error) throw new Error(typeof j.error === "string" ? j.error : "Model xatosi");
+          const piece = j.response !== undefined ? j.response : (j.message && j.message.content);
+          if (piece) { full += piece; onChunk(full); }
+        };
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -8922,22 +9097,22 @@ TELEGRAM_BOT_TOKEN=
           buf += dec.decode(value, { stream: true });
           const parts = buf.split("\n");
           buf = parts.pop();
-          for (const line of parts) {
-            if (!line.trim()) continue;
-            const j = JSON.parse(line);
-            if (j.message && j.message.content) { full += j.message.content; onChunk(full); }
-          }
+          for (const line of parts) consumeLine(line);
         }
+        if (buf.trim()) consumeLine(buf);
         if (!full) throw new Error("Bo'sh javob");
         return full;
+      } catch (e) {
+        if (e && e.name === "AbortError") throw new Error("Server javob vaqti tugadi");
+        throw e;
       } finally {
         clearTimeout(timer);
       }
     }
 
     // Javobni oqim bilan chatga yozadi. Muvaffaqiyatsiz bo'lsa null qaytaradi (lokal bilimlar bazasiga o'tiladi).
-    async function vieroLlmReply(chat, autoPrefix) {
-      const bubble = { role: "ai", text: autoPrefix + "…" };
+    async function vieroLlmReply(chat, autoPrefix, usageTicket) {
+      const bubble = { role: "ai", text: autoPrefix + "?" };
       chat.messages.push(bubble);
       renderChat();
       const history = vieroLlmHistory({ messages: chat.messages.slice(0, -1) });
@@ -8949,27 +9124,24 @@ TELEGRAM_BOT_TOKEN=
           requestAnimationFrame(() => { scheduled = false; renderChat(); });
         }
       };
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          await vieroLlmEnsureUrl();
-          const full = await vieroLlmStream(history, onChunk);
-          bubble.text = autoPrefix + full;
-          renderChat();
-          return bubble.text;
-        } catch (e) {
-          console.warn("Viero Dev LLM xatosi (" + (attempt + 1) + "/3):", e.message);
-          try { await vieroLlmRefreshUrl(); } catch (_) {}   // model javob bermadi -> manzilni qayta o'qi
-          if (attempt < 2) await new Promise((res) => setTimeout(res, 4000));
-        }
+      try {
+        const full = await vieroLlmStream(history, onChunk, usageTicket);
+        bubble.text = autoPrefix + full;
+        renderChat();
+        return bubble.text;
+      } catch (e) {
+        console.warn("Viero LLM xatosi:", e && e.message ? e.message : e);
+        const idx = chat.messages.indexOf(bubble);
+        if (idx >= 0) chat.messages.splice(idx, 1);
+        renderChat();
+        await syncMeFromServer({ force: true, silent: true }).catch(() => {});
+        return null;
       }
-      chat.messages.splice(chat.messages.indexOf(bubble), 1);
-      return null;
     }
 
     async function generateAIReplyForChat(chat, clean, filesCopy) {
       const resolvedModel = activeModel === "auto" ? routeAutoV1(clean, filesCopy.length > 0) : activeModel;
       const lowerPromptAll = String(clean || "").toLowerCase();
-
       // #6: GitHub push intent via chat (always asks explicit permission modal)
       if (/(github|git hub|repoga|repo yarat)/.test(lowerPromptAll) && /(yukla|push|yarat|create|joyla)/.test(lowerPromptAll)) {
         const lastCodeMsg = [...chat.messages].reverse().find((m) => m.downloadCode || m.backendCode);
@@ -8979,6 +9151,14 @@ TELEGRAM_BOT_TOKEN=
           openGitHubConfirmModal(lastCodeMsg);
           return;
         }
+      }
+
+      let spendInfo;
+      try {
+        spendInfo = await spendTokensOnServer(resolvedModel, { effort: activeEffort, label: resolvedModel.toUpperCase() });
+      } catch (e) {
+        showToast(e && e.message ? e.message : "Token sarflashda xato");
+        return;
       }
 
       // #2: File & Image Vision Analysis
@@ -9002,10 +9182,6 @@ TELEGRAM_BOT_TOKEN=
         renderChat();
         return;
       }
-      const tokenCost = getModelTokenCost(resolvedModel, activeEffort);
-      const newBal = getGlobalTokens() - tokenCost;
-      setGlobalTokens(newBal);
-      logTokenUsage(resolvedModel.toUpperCase(), tokenCost, newBal);
       const activePlanTier = getActivePlan();
       const autoMap = {
         video: "Viero Video",
@@ -9329,7 +9505,7 @@ TELEGRAM_BOT_TOKEN=
         }
       }
       if (clean && resolvedModel === "dev" && filesCopy.length === 0) {
-        const live = await vieroLlmReply(chat, autoPrefix);
+        const live = await vieroLlmReply(chat, autoPrefix, spendInfo ? spendInfo.ticket : "");
         if (live) {
           speakTextIfVoiceMode(live);
           return;
@@ -9766,6 +9942,12 @@ TELEGRAM_BOT_TOKEN=
             try { localStorage.setItem("dev_v1_avatar", photoURL); } catch (_) {}
           }
           updateAuthUI();
+          try {
+            await Promise.race([
+              syncMeFromServer({ force: true, silent: true }),
+              new Promise((resolve) => setTimeout(resolve, 4000))
+            ]);
+          } catch (_) {}
           if (typeof renderAvatarElements === "function") renderAvatarElements();
           renderChat();
           showToast(`Xush kelibsiz, ${name}!`);
@@ -9783,6 +9965,16 @@ TELEGRAM_BOT_TOKEN=
         stashOwnerData();                          // xotira, avatar, GitHub token yashiriladi
         currentUser = null;
         window._vieroAuthVerifying = false;
+        _serverPlanKey = "";
+        _lastMeSyncAt = 0;
+        _meSyncPromise = null;
+        try {
+          localStorage.removeItem(PLAN_STORAGE_KEY);
+          localStorage.removeItem(PLAN_EXPIRY_KEY);
+          localStorage.removeItem(DAILY_BONUS_KEY);
+          localStorage.removeItem(TOKEN_STORAGE_KEY);
+          localStorage.removeItem(SUPPORT_STORAGE_KEY);
+        } catch (_) {}
         resetChatsTo([]);                          // ekrandagi chatlar tozalanadi
         pendingFiles = [];
         updateAuthUI();
@@ -10380,6 +10572,7 @@ TELEGRAM_BOT_TOKEN=
           supportContactEl.value = currentUser.email;
         }
         renderSupportTickets();
+        loadMySupportTickets();
         supportModal.classList.remove("hidden");
         if (window.lucide) lucide.createIcons();
       }
@@ -10414,29 +10607,51 @@ TELEGRAM_BOT_TOKEN=
           const contact = (supportContactEl ? supportContactEl.value : "").trim().slice(0, 120);
           const planName = PLANS[getActivePlan()] ? PLANS[getActivePlan()].name : "Standart";
           lastSupportSubmitAt = Date.now();
+          const token = await getVieroIdToken().catch(() => "");
+          const headers = { "Content-Type": "application/json" };
+          if (token) headers.Authorization = "Bearer " + token;
+          let serverOk = false;
+          let fallbackLocal = false;
           let ticketId = "#VR-" + Math.floor(1000 + Math.random() * 9000);
           try {
             const r = await fetch(vieroApi("/api/support/public"), {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers,
               body: JSON.stringify({ category, contact, message: msg.slice(0, 2000), plan: planName })
             });
-            if (r.ok) { const d = await r.json(); if (d.ticket_code) ticketId = d.ticket_code; }
-          } catch (_) { /* server yo'q bo'lsa faqat lokal saqlanadi */ }
-          const now = new Date();
-          const createdAt = now.toLocaleDateString("uz-UZ") + " " + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+            let d = {};
+            try { d = await r.json(); } catch (_) {}
+            if (r.ok) {
+              serverOk = true;
+              if (d.ticket_code) ticketId = d.ticket_code;
+            } else if (r.status === 503) {
+              fallbackLocal = true;
+            } else {
+              showToast(d.detail || d.error || "Murojaat yuborilmadi.");
+              return;
+            }
+          } catch (_) {
+            showToast("Server bilan aloqa yo'q. Murojaat yuborilmadi.");
+            return;
+          }
 
-          const tickets = getSupportTickets();
-          tickets.unshift({
-            id: ticketId,
-            category,
-            contact: contact || "Mehmon",
-            message: msg.slice(0, 2000),
-            plan: planName,
-            status: "Yuborildi",
-            createdAt
-          });
-          saveSupportTickets(tickets);
+          if (fallbackLocal) {
+            const now = new Date();
+            const createdAt = now.toLocaleDateString("uz-UZ") + " " + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+            const tickets = getSupportTickets();
+            tickets.unshift({
+              id: ticketId,
+              category,
+              contact: contact || "Mehmon",
+              message: msg.slice(0, 2000),
+              plan: planName,
+              status: "Yuborildi",
+              createdAt
+            });
+            saveSupportTickets(tickets);
+          } else if (serverOk) {
+            await loadMySupportTickets();
+          }
           lastSupportSubmitAt = Date.now();
           if (supportMsgEl) supportMsgEl.value = "";
           if (supportCharEl) supportCharEl.textContent = "0 / 2000";
@@ -10454,6 +10669,10 @@ TELEGRAM_BOT_TOKEN=
           const formatted = `[Viero Murojaat]\nTuri: ${category}\nAloqa: ${contact || "-"}\nMatn: ${msg || "(yozilmagan)"}`;
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(formatted).catch(() => {});
+          }
+          if (!TELEGRAM_BOT_USERNAME) {
+            showToast("Telegram bot username hali sozlanmagan.");
+            return;
           }
           const url = `https://t.me/${TELEGRAM_BOT_USERNAME}?start=support`;
           window.open(url, "_blank", "noopener");
@@ -11015,21 +11234,57 @@ TELEGRAM_BOT_TOKEN=
       }
     });
 
-    document.getElementById("daily-bonus-btn")?.addEventListener("click", () => {
+    document.getElementById("daily-bonus-btn")?.addEventListener("click", async () => {
       const todayStr = new Date().toISOString().slice(0, 10);
+      try { if (localStorage.getItem(DAILY_BONUS_KEY) === todayStr) return; } catch (_) {}
+      let data = null;
+      let fallbackLocal = false;
       try {
-        if (localStorage.getItem(DAILY_BONUS_KEY) === todayStr) return;
-        localStorage.setItem(DAILY_BONUS_KEY, todayStr);
+        const token = await getVieroIdToken().catch(() => "");
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = "Bearer " + token;
+        const r = await fetch(vieroApi("/api/plans/daily-bonus"), { method: "POST", headers, body: "{}" });
+        let d = {};
+        try { d = await r.json(); } catch (_) {}
+        if (r.ok) data = d;
+        else if (r.status === 503) fallbackLocal = true;
+        else {
+          showToast(d.detail || d.error || "Kunlik bonus olinmadi.");
+          if (r.status === 400) syncMeFromServer({ force: true, silent: true }).catch(() => {});
+          return;
+        }
+      } catch (_) {
+        showToast("Server bilan aloqa yo'q.");
+        return;
+      }
+      if (fallbackLocal) {
+        try { localStorage.setItem(DAILY_BONUS_KEY, todayStr); } catch (_) {}
+        const actPlan = getActivePlan();
+        const amt = actPlan === "ultra" ? 500 : ((actPlan === "plus" || actPlan === "max") ? 150 : 50);
+        setGlobalTokens(getGlobalTokens() + amt);
+        renderPlansModalState();
+        showToast(`Kunlik bonus qo'shildi: +${amt} token!`);
+        return;
+      }
+      try {
+        localStorage.setItem(DAILY_BONUS_KEY, data.date || todayStr);
+        if (typeof data.tokens === "number") setGlobalTokens(data.tokens);
       } catch (_) {}
-      const actPlan = getActivePlan();
-      const amt = actPlan === "ultra" ? 500 : ((actPlan === "plus" || actPlan === "max") ? 150 : 50);
-      setGlobalTokens(getGlobalTokens() + amt);
       renderPlansModalState();
-      showToast(`Kunlik bonus qo'shildi: +${amt} token!`);
+      showToast(`Kunlik bonus qo'shildi: +${Number(data.bonus || 0)} token!`);
     });
 
-    checkAndApplyMonthlyTokenReset();
-    setInterval(checkAndApplyMonthlyTokenReset, 60000);
+    setInterval(() => {
+      if (typeof currentUser !== "undefined" && currentUser) syncMeFromServer({ silent: true }).catch(() => {});
+    }, 15000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && typeof currentUser !== "undefined" && currentUser) {
+        syncMeFromServer({ silent: true }).catch(() => {});
+      }
+    });
+    window.addEventListener("focus", () => {
+      if (typeof currentUser !== "undefined" && currentUser) syncMeFromServer({ silent: true }).catch(() => {});
+    });
 
     document.getElementById("clear-usage-log-btn")?.addEventListener("click", () => {
       try { localStorage.removeItem(USAGE_LOG_KEY); } catch (_) {}
@@ -11243,11 +11498,10 @@ TELEGRAM_BOT_TOKEN=
           if (vcliDeniedRules.some((r) => cmdStr.toLowerCase().includes(r))) {
             return { ok: false, output: `Xavfsizlik qoidasi blokladi: ${cmdStr}` };
           }
-          if (cmdStr.includes("pytest")) return { ok: true, output: "4 passed in 0.16s (exit=0, timeout=5000ms)" };
-          return { ok: true, output: `Bajarildi (${cmdStr}) [exit=0]` };
+          return { ok: false, output: "Brauzer muhitida haqiqiy shell yoki pytest bajarilmaydi. CMD/Terminal uchun viero_cli.py dan foydalaning." };
         }
         if (toolName === "web_fetch") {
-          return { ok: true, output: `Fetched ${args.url} (200 OK, 1.4KB markdown)` };
+          return { ok: false, output: "Brauzerdan tashqi URL yuklash cheklangan (CORS/tarmoq). Server yoki lokal muhitda sinab ko'ring." };
         }
         return { ok: false, output: "Noma'lum asbob" };
       }
@@ -11345,6 +11599,7 @@ TELEGRAM_BOT_TOKEN=
         // Full Agentic Loop (while loop with Stop/Ctrl+C & Permission Gate)
         vcliRunning = true;
         vcliAbortFlag = false;
+        let vcliHadFailure = false;
         if (vcliStopBtn) vcliStopBtn.classList.remove("hidden");
         if (vcliLoopStatus) { vcliLoopStatus.textContent = "● Sikl ishlamoqda..."; vcliLoopStatus.className = "text-amber-400"; }
 
@@ -11383,6 +11638,7 @@ TELEGRAM_BOT_TOKEN=
             }
 
             const tRes = executeVcliTool(step.tool, step.args);
+            if (!tRes.ok) vcliHadFailure = true;
             vcliContextMessages.push({ role: "tool_result", tool: step.tool, ok: tRes.ok });
             if (step.tool === "edit_file") {
               vcliPrint(`<pre class="bg-[#161614] p-2 rounded-lg border border-emerald-500/30 text-emerald-300 overflow-x-auto">${escapeHtml(vcliLastDiff)}</pre>`);
@@ -11399,7 +11655,11 @@ TELEGRAM_BOT_TOKEN=
           }
 
           if (!vcliAbortFlag && stepIdx === planSteps.length) {
-            vcliPrint(`<div class="text-[#ECEAE4] bg-white/5 rounded-xl p-2.5 border border-white/10">✓ <b>Yakuniy javob:</b> <code>${targetFile}</code> fayli yangilandi, post-edit hook va testlar muvaffaqiyatli o'tdi.</div>`);
+            if (vcliHadFailure) {
+              vcliPrint(`<div class="text-amber-300 bg-white/5 rounded-xl p-2.5 border border-amber-500/30">? <b>Yakuniy javob:</b> <code>${targetFile}</code> fayli yangilandi, ammo ba'zi qadamlar bajarilmadi (brauzerda shell/pytest mavjud emas). Haqiqiy testlar uchun <code>viero_cli.py</code> dan foydalaning.</div>`);
+            } else {
+              vcliPrint(`<div class="text-[#ECEAE4] bg-white/5 rounded-xl p-2.5 border border-white/10">? <b>Yakuniy javob:</b> <code>${targetFile}</code> fayli yangilandi va barcha qadamlar muvaffaqiyatli bajarildi.</div>`);
+            }
           }
           saveVcliSession();
         } finally {
@@ -11455,7 +11715,7 @@ TELEGRAM_BOT_TOKEN=
         document.getElementById("plans-modal")?.classList.remove("hidden");
       });
 
-      document.getElementById("vcli-download-py-btn")?.addEventListener("click", () => {
+      document.getElementById("vcli-download-py-btn")?.addEventListener("click", async () => {
         const p = typeof getActivePlan === "function" ? getActivePlan() : "standart";
         if (p !== "plus" && p !== "max" && p !== "ultra") {
           showToast("viero_cli.py faqat Max va Ultra tariflarida yuklanadi!");
@@ -11463,17 +11723,37 @@ TELEGRAM_BOT_TOKEN=
           document.getElementById("plans-modal")?.classList.remove("hidden");
           return;
         }
-        const pyCode = "#!/usr/bin/env python3\n\"\"\"\nViero CLI \u2014 Kompyuterning o'zidagi CMD / Terminal da ishlaydigan haqiqiy Agentic Harness.\nHaqiqiy kompyuter fayllarini o'qiydi, tahrirlaydi, diff ko'rsatadi va shell buyruqlarini bajaradi.\nQo'shimcha kutubxonasiz (faqat Python standart kutubxonasi) ishlaydi.\n\nIshga tushirish:\n    python viero_cli.py\n\"\"\"\nimport difflib\nimport json\nimport os\nimport re\nimport subprocess\nimport sys\nimport urllib.error\nimport urllib.request\nfrom pathlib import Path\n\nif os.name == \"nt\":\n    os.system(\"\")  # Windows CMD da ANSI ranglarni yoqish\n\nGREEN = \"\\033[92m\"\nRED = \"\\033[91m\"\nYELLOW = \"\\033[93m\"\nCYAN = \"\\033[96m\"\nMAGENTA = \"\\033[95m\"\nDIM = \"\\033[90m\"\nBOLD = \"\\033[1m\"\nRESET = \"\\033[0m\"\n\nWORKSPACE_ROOT = Path(os.getcwd()).resolve()\nSESSION_FILE = WORKSPACE_ROOT / \".viero_session.json\"\nDENY_PATTERNS = [\"rm -rf /\", \"rm -rf ~\", \"mkfs\", \"format c:\", \"shutdown\", \"del /f /s /q c:\\\\\"]\nALLOW_ALL_SESSION = False\n\n\ndef safe_path(rel_path: str) -> Path:\n    target = (WORKSPACE_ROOT / rel_path).resolve()\n    if WORKSPACE_ROOT not in target.parents and target != WORKSPACE_ROOT:\n        raise PermissionError(f\"Xavfsizlik: ishchi papkadan tashqariga ruxsat yo'q -> {target}\")\n    return target\n\n\ndef ask_permission(action: str, detail: str) -> bool:\n    global ALLOW_ALL_SESSION\n    if ALLOW_ALL_SESSION:\n        return True\n    print(f\"{YELLOW}[RUXSAT KERAK]{RESET} {BOLD}{action}{RESET}: {detail}\")\n    ans = input(f\"  Tasdiqlaysizmi? ({GREEN}y{RESET}=ha / {RED}n{RESET}=yo'q / {CYAN}a{RESET}=sessiya davomida doim): \").strip().lower()\n    if ans == \"a\":\n        ALLOW_ALL_SESSION = True\n        return True\n    return ans in (\"y\", \"ha\", \"yes\")\n\n\ndef tool_read_file(path: str) -> str:\n    p = safe_path(path)\n    if not p.is_file():\n        return f\"Xato: Fayl topilmadi: {path}\"\n    return p.read_text(encoding=\"utf-8\", errors=\"replace\")\n\n\ndef tool_write_file(path: str, content: str) -> str:\n    p = safe_path(path)\n    if not ask_permission(\"write_file\", f\"{path} ({len(content)} belgi)\"):\n        return \"Foydalanuvchi ruxsat bermadi.\"\n    p.parent.mkdir(parents=True, exist_ok=True)\n    p.write_text(content, encoding=\"utf-8\")\n    return f\"Fayl yozildi: {path}\"\n\n\ndef tool_edit_file(path: str, old_str: str, new_str: str) -> str:\n    p = safe_path(path)\n    if not p.is_file():\n        return f\"Xato: Fayl topilmadi: {path}\"\n    old_text = p.read_text(encoding=\"utf-8\", errors=\"replace\")\n    if old_str not in old_text:\n        return f\"Xato: '{old_str[:40]}' matni {path} ichida topilmadi.\"\n    new_text = old_text.replace(old_str, new_str, 1)\n    diff = list(difflib.unified_diff(\n        old_text.splitlines(), new_text.splitlines(),\n        fromfile=f\"a/{path}\", tofile=f\"b/{path}\", lineterm=\"\"\n    ))\n    print(f\"{DIM}--- Diff ko'rinishi ---{RESET}\")\n    for line in diff[:40]:\n        if line.startswith(\"+\") and not line.startswith(\"+++\"):\n            print(f\"{GREEN}{line}{RESET}\")\n        elif line.startswith(\"-\") and not line.startswith(\"---\"):\n            print(f\"{RED}{line}{RESET}\")\n        else:\n            print(f\"{DIM}{line}{RESET}\")\n    if not ask_permission(\"edit_file\", path):\n        return \"Foydalanuvchi tahrirlashni rad etdi.\"\n    p.write_text(new_text, encoding=\"utf-8\")\n    return f\"Tahrirlandi: {path}\"\n\n\ndef tool_bash(command: str, timeout_sec: int = 30) -> str:\n    low = command.lower()\n    if any(bad in low for bad in DENY_PATTERNS):\n        return f\"Xavfsizlik qoidasi blokladi: {command}\"\n    if not ask_permission(\"bash\", command):\n        return \"Foydalanuvchi buyruqni rad etdi.\"\n    try:\n        res = subprocess.run(\n            command, shell=True, cwd=str(WORKSPACE_ROOT),\n            timeout=timeout_sec, capture_output=True, text=True\n        )\n        out = (res.stdout or \"\") + (res.stderr or \"\")\n        return f\"[exit={res.returncode}]\\n{out[:4000]}\".strip()\n    except subprocess.TimeoutExpired:\n        return f\"Xato: Buyruq {timeout_sec}s dan oshib to'xtatildi.\"\n\n\ndef tool_glob(pattern: str = \"*\") -> str:\n    matches = [\n        str(p.relative_to(WORKSPACE_ROOT))\n        for p in WORKSPACE_ROOT.rglob(pattern)\n        if \".git\" not in p.parts and \"__pycache__\" not in p.parts\n    ]\n    return \"\\n\".join(sorted(matches)[:100]) or \"Mos fayl topilmadi.\"\n\n\ndef tool_grep(query: str) -> str:\n    hits = []\n    for p in WORKSPACE_ROOT.rglob(\"*\"):\n        if not p.is_file() or \".git\" in p.parts or p.stat().st_size > 512_000:\n            continue\n        try:\n            for idx, line in enumerate(p.read_text(encoding=\"utf-8\", errors=\"replace\").splitlines(), 1):\n                if query.lower() in line.lower():\n                    hits.append(f\"{p.relative_to(WORKSPACE_ROOT)}:{idx}: {line.strip()}\")\n                    if len(hits) >= 60:\n                        return \"\\n\".join(hits)\n        except OSError:\n            continue\n    return \"\\n\".join(hits) or \"Mos qator topilmadi.\"\n\n\nTOOLS_SPEC = [\n    {\"name\": \"read_file\", \"description\": \"Read a file from workspace\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"path\": {\"type\": \"string\"}}, \"required\": [\"path\"]}},\n    {\"name\": \"write_file\", \"description\": \"Create or overwrite a file\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"path\": {\"type\": \"string\"}, \"content\": {\"type\": \"string\"}}, \"required\": [\"path\", \"content\"]}},\n    {\"name\": \"edit_file\", \"description\": \"Replace exact text in a file\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"path\": {\"type\": \"string\"}, \"old_str\": {\"type\": \"string\"}, \"new_str\": {\"type\": \"string\"}}, \"required\": [\"path\", \"old_str\", \"new_str\"]}},\n    {\"name\": \"bash\", \"description\": \"Run a shell/CMD command in workspace\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"command\": {\"type\": \"string\"}}, \"required\": [\"command\"]}},\n    {\"name\": \"glob\", \"description\": \"List files matching glob pattern\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"pattern\": {\"type\": \"string\"}}, \"required\": [\"pattern\"]}},\n    {\"name\": \"grep\", \"description\": \"Search text in workspace files\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\"}}, \"required\": [\"query\"]}},\n]\n\n\ndef execute_tool(name: str, args: dict) -> str:\n    if name == \"read_file\":\n        return tool_read_file(args[\"path\"])\n    if name == \"write_file\":\n        return tool_write_file(args[\"path\"], args[\"content\"])\n    if name == \"edit_file\":\n        return tool_edit_file(args[\"path\"], args[\"old_str\"], args[\"new_str\"])\n    if name == \"bash\":\n        return tool_bash(args[\"command\"])\n    if name == \"glob\":\n        return tool_glob(args.get(\"pattern\", \"*\"))\n    if name == \"grep\":\n        return tool_grep(args[\"query\"])\n    return f\"Noma'lum asbob: {name}\"\n\n\ndef load_viero_md() -> str:\n    vmd = WORKSPACE_ROOT / \"VIERO.md\"\n    if vmd.is_file():\n        return vmd.read_text(encoding=\"utf-8\", errors=\"replace\")\n    cmd_md = WORKSPACE_ROOT / \"CLAUDE.md\"\n    if cmd_md.is_file():\n        return cmd_md.read_text(encoding=\"utf-8\", errors=\"replace\")\n    return \"\"\n\n\ndef call_anthropic_loop(messages: list, system_prompt: str, api_key: str) -> str:\n    while True:\n        payload = json.dumps({\n            \"model\": os.environ.get(\"VIERO_MODEL\", \"claude-3-7-sonnet-latest\"),\n            \"max_tokens\": 4096,\n            \"system\": system_prompt,\n            \"tools\": TOOLS_SPEC,\n            \"messages\": messages,\n        }).encode(\"utf-8\")\n        req = urllib.request.Request(\n            \"https://api.anthropic.com/v1/messages\",\n            data=payload,\n            headers={\n                \"x-api-key\": api_key,\n                \"anthropic-version\": \"2023-06-01\",\n                \"content-type\": \"application/json\",\n            },\n        )\n        with urllib.request.urlopen(req, timeout=60) as resp:\n            data = json.loads(resp.read().decode(\"utf-8\"))\n\n        content_blocks = data.get(\"content\", [])\n        messages.append({\"role\": \"assistant\", \"content\": content_blocks})\n        tool_uses = [b for b in content_blocks if b.get(\"type\") == \"tool_use\"]\n        texts = [b.get(\"text\", \"\") for b in content_blocks if b.get(\"type\") == \"text\"]\n        if texts:\n            print(f\"\\n{CYAN}Viero:{RESET} \" + \"\\n\".join(texts))\n        if not tool_uses:\n            return \"\\n\".join(texts)\n\n        tool_results = []\n        for tu in tool_uses:\n            tname = tu[\"name\"]\n            targs = tu.get(\"input\", {})\n            print(f\"{MAGENTA}\u25cf tool_use:{RESET} {tname}({json.dumps(targs, ensure_ascii=False)})\")\n            out = execute_tool(tname, targs)\n            print(f\"{DIM}\u21b3 tool_result: {out[:160]}{RESET}\")\n            tool_results.append({\"type\": \"tool_result\", \"tool_use_id\": tu[\"id\"], \"content\": out})\n        messages.append({\"role\": \"user\", \"content\": tool_results})\n\n\nLICENSE_FILE = Path.home() / \".viero_license\"\n\n\ndef verify_max_or_ultra_license() -> str:\n    key = os.environ.get(\"VIERO_LICENSE_KEY\", \"\").strip().upper()\n    if not key and LICENSE_FILE.is_file():\n        key = LICENSE_FILE.read_text(encoding=\"utf-8\", errors=\"replace\").strip().upper()\n    if not key:\n        print(f\"{YELLOW}Viero CLI faqat Max va Ultra tariflarida ishlaydi.{RESET}\")\n        key = input(\"Max yoki Ultra aktivatsiya kodini kiriting (masalan MAX-2026-XXXX): \").strip().upper()\n    if (key.startswith(\"MAX-2026-\") or key.startswith(\"PLUS-2026-\")) and len(key) >= 12:\n        LICENSE_FILE.write_text(key, encoding=\"utf-8\")\n        return \"MAX\"\n    if key.startswith(\"ULTRA-2026-\") and len(key) >= 13:\n        LICENSE_FILE.write_text(key, encoding=\"utf-8\")\n        return \"ULTRA\"\n    print(f\"{RED}Kirish rad etildi:{RESET} Standart tarifida Viero CLI ishlamaydi. Max yoki Ultra kodini oling.\")\n    sys.exit(1)\n\n\ndef main():\n    plan_tier = verify_max_or_ultra_license()\n    print(f\"{BOLD}{CYAN}Viero CLI v2.0 [{plan_tier}]{RESET} \u2014 Kompyuter fayllari bilan ishlovchi haqiqiy terminal agenti\")\n    print(f\"{DIM}Ishchi papka: {WORKSPACE_ROOT}{RESET}\")\n    viero_md = load_viero_md()\n    if viero_md:\n        print(f\"{GREEN}\u2713 VIERO.md yuklandi ({len(viero_md)} belgi){RESET}\")\n    api_key = os.environ.get(\"ANTHROPIC_API_KEY\", \"\").strip()\n    if not api_key:\n        print(f\"{YELLOW}Eslatma:{RESET} ANTHROPIC_API_KEY topilmadi \u2014 lokal rejim faol (/ls, /cat, /grep, /bash, /write, /edit).\")\n    print(f\"Yordam uchun {GREEN}/help{RESET} yozing. Chiqish: {RED}/exit{RESET} yoki Ctrl+C.\\n\")\n\n    history = []\n    if SESSION_FILE.is_file():\n        try:\n            history = json.loads(SESSION_FILE.read_text(encoding=\"utf-8\"))\n        except Exception:\n            history = []\n\n    system_prompt = (\n        \"Siz Viero CLI kodlash agentisiz. Ishchi papkadagi haqiqiy fayllarni \"\n        \"read_file, edit_file, write_file, bash, glob, grep orqali boshqarasiz.\\n\" + viero_md\n    )\n\n    while True:\n        try:\n            raw = input(f\"{BOLD}{RED}viero >{RESET} \").strip()\n        except (KeyboardInterrupt, EOFError):\n            print(\"\\nXayr!\")\n            break\n        if not raw:\n            continue\n        if raw in (\"/exit\", \"exit\", \"quit\"):\n            break\n        if raw == \"/help\":\n            print(\n                f\"  {GREEN}/ls{RESET} [pattern]        \u2014 Papkadagi fayllarni ko'rish\\n\"\n                f\"  {GREEN}/cat{RESET} <fayl>           \u2014 Faylni o'qish\\n\"\n                f\"  {GREEN}/grep{RESET} <so'z>          \u2014 Fayllar ichidan qidirish\\n\"\n                f\"  {GREEN}/write{RESET} <fayl> <matn>  \u2014 Fayl yaratish/yozish (ruxsat bilan)\\n\"\n                f\"  {GREEN}/bash{RESET} <buyruq>        \u2014 CMD/Terminal buyrug'ini bajarish (ruxsat bilan)\\n\"\n                f\"  {GREEN}/compact{RESET}              \u2014 Suhbat tarixini qisqartirish\\n\"\n                f\"  {GREEN}Oddiy matn{RESET}            \u2014 ANTHROPIC_API_KEY bo'lsa to'liq agent sikli!\"\n            )\n            continue\n        if raw.startswith(\"/ls\") or raw == \"ls\":\n            pat = raw.split(maxsplit=1)[1] if len(raw.split(maxsplit=1)) > 1 else \"*\"\n            print(tool_glob(pat))\n            continue\n        if raw.startswith(\"/cat \") or raw.startswith(\"cat \"):\n            print(tool_read_file(raw.split(maxsplit=1)[1]))\n            continue\n        if raw.startswith(\"/grep \") or raw.startswith(\"grep \"):\n            print(tool_grep(raw.split(maxsplit=1)[1]))\n            continue\n        if raw.startswith(\"/bash \"):\n            print(tool_bash(raw[6:]))\n            continue\n        if raw.startswith(\"/write \"):\n            parts = raw[7:].split(maxsplit=1)\n            if len(parts) == 2:\n                print(tool_write_file(parts[0], parts[1]))\n            else:\n                print(\"Ishlatish: /write fayl.txt matn\")\n            continue\n        if raw == \"/compact\":\n            history = history[-2:]\n            SESSION_FILE.write_text(json.dumps(history, ensure_ascii=False), encoding=\"utf-8\")\n            print(f\"{GREEN}\u2713 Kontekst qisqartirildi.{RESET}\")\n            continue\n\n        if api_key:\n            history.append({\"role\": \"user\", \"content\": raw})\n            try:\n                call_anthropic_loop(history, system_prompt, api_key)\n                SESSION_FILE.write_text(json.dumps(history[-20:], ensure_ascii=False), encoding=\"utf-8\")\n            except KeyboardInterrupt:\n                print(f\"\\n{RED}\u25a0 Sikl to'xtatildi (Ctrl+C).{RESET}\")\n            except urllib.error.URLError as e:\n                print(f\"{RED}API xatosi:{RESET} {e}\")\n        else:\n            print(f\"{YELLOW}Lokal rejim:{RESET} API kalitsiz /ls, /cat, /grep, /write, /bash buyruqlaridan foydalaning yoki ANTHROPIC_API_KEY o'rnating.\")\n\n\nif __name__ == \"__main__\":\n    main()";
-        const blob = new Blob([pyCode], { type: "text/x-python;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "viero_cli.py";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast("viero_cli.py yuklab olindi! CMD/Terminal da: python viero_cli.py");
+        try {
+          const token = window.vieroGetIdToken ? await window.vieroGetIdToken().catch(() => "") : "";
+          const headers = {};
+          if (token) headers.Authorization = "Bearer " + token;
+          const r = await fetch(vieroApi("/viero_cli.py"), { headers });
+          if (!r.ok) {
+            let detail = "";
+            try { const d = await r.json(); detail = d.detail || d.error || ""; } catch (_) {}
+            if (r.status === 401) detail = "Avval hisobingizga kiring.";
+            else if (r.status === 403) detail = detail || "viero_cli.py faqat Max va Ultra tariflarida yuklanadi!";
+            showToast(detail || "viero_cli.py yuklab bo'lmadi (server xatosi).");
+            return;
+          }
+          const pyCode = await r.text();
+          if (!pyCode.trim().startsWith("#!/usr/bin/env python")) {
+            showToast("Server noto'g'ri CLI fayli qaytardi.");
+            return;
+          }
+          const blob = new Blob([pyCode], { type: "text/x-python;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "viero_cli.py";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast("viero_cli.py yuklab olindi! CMD/Terminal da: python viero_cli.py");
+        } catch (_) {
+          showToast("Server bilan aloqa yo'q. viero_cli.py yuklab bo'lmadi.");
+        }
       });
 
       document.getElementById("vcli-github-btn")?.addEventListener("click", () => {
@@ -12927,7 +13207,8 @@ TELEGRAM_BOT_TOKEN=
     const DEFAULT_BILLING_CFG = {
       plusPrice: "Narxi keyinroq belgilanadi",
       ultraPrice: "Narxi keyinroq belgilanadi",
-      cardNumber: "Admin paneldan belgilanadi"
+      cardNumber: "Admin paneldan belgilanadi",
+      telegramBotUsername: ""
     };
 
     function getBillingConfig() {
@@ -12949,6 +13230,11 @@ TELEGRAM_BOT_TOKEN=
       if (plusLbl) plusLbl.textContent = "Narxi: " + cfg.plusPrice;
       if (ultraLbl) ultraLbl.textContent = "Narxi: " + cfg.ultraPrice;
       if (cardLbl) cardLbl.textContent = cfg.cardNumber;
+      if (cfg.telegramBotUsername) {
+        const bot = String(cfg.telegramBotUsername).trim().replace(/^@/, "");
+        TELEGRAM_BOT_USERNAME = bot;
+        window.VIERO_TELEGRAM_BOT_USERNAME = bot;
+      }
 
       const inpPlus = document.getElementById("admin-price-plus");
       const inpUltra = document.getElementById("admin-price-ultra");
@@ -12969,7 +13255,7 @@ TELEGRAM_BOT_TOKEN=
       const plusPrice = (document.getElementById("admin-price-plus")?.value || "").trim() || DEFAULT_BILLING_CFG.plusPrice;
       const ultraPrice = (document.getElementById("admin-price-ultra")?.value || "").trim() || DEFAULT_BILLING_CFG.ultraPrice;
       const cardNumber = (document.getElementById("admin-card-number")?.value || "").trim() || DEFAULT_BILLING_CFG.cardNumber;
-      const nextCfg = { plusPrice, ultraPrice, cardNumber };
+      const nextCfg = { ...getBillingConfig(), plusPrice, ultraPrice, cardNumber };
       try {
         await adminFetch("/api/admin/billing-config", {
           method: "POST",
@@ -12992,11 +13278,12 @@ TELEGRAM_BOT_TOKEN=
         const r = await fetch(vieroApi("/api/billing-config"));
         if (r.ok) {
           const d = await r.json();
-          if (d && (d.plus_price || d.card_number)) {
+          if (d && (d.plus_price || d.card_number || d.telegram_bot_username)) {
             localStorage.setItem(BILLING_CFG_KEY, JSON.stringify({
               plusPrice: d.plus_price || DEFAULT_BILLING_CFG.plusPrice,
               ultraPrice: d.ultra_price || DEFAULT_BILLING_CFG.ultraPrice,
-              cardNumber: d.card_number || DEFAULT_BILLING_CFG.cardNumber
+              cardNumber: d.card_number || DEFAULT_BILLING_CFG.cardNumber,
+              telegramBotUsername: d.telegram_bot_username || ""
             }));
             renderBillingConfig();
           }
@@ -13167,38 +13454,42 @@ TELEGRAM_BOT_TOKEN=
   let isApplying = false;
 
   const V8_MODELS = {
-    neon:   { id: "neon",   name: "Neon 1.1",   tier: "standart", tierLabel: "Standart", ollama: "qwen3:4b",         urlFile: "url_standart.txt" },
+    neon:   { id: "neon",   name: "Neon 1.1",   tier: "standart", tierLabel: "Standart", ollama: "qwen2.5-coder:3b", urlFile: "url_standart.txt" },
     vortex: { id: "vortex", name: "Vortex 1.1", tier: "max",      tierLabel: "Max",      ollama: "qwen2.5-coder:7b", urlFile: "url_max.txt" },
-    helium: { id: "helium", name: "Helium 1.1", tier: "ultra",    tierLabel: "Ultra",    ollama: "deepseek-r1:8b",   urlFile: "url_ultra.txt" }
+    helium: { id: "helium", name: "Helium 1.1", tier: "ultra",    tierLabel: "Ultra",    ollama: "qwen2.5-coder:7b", urlFile: "url_ultra.txt" }
   };
+  const V8_TIER_RANK = { standart: 0, max: 1, ultra: 2 };
 
   const OLD_MODELS = ["auto v1", "viero dev", "dev v1", "viero chat", "viero image", "viero video", "office v1", "social v1"];
-  const GITHUB_RAW = "https://raw.githubusercontent.com/pythondevoloper/viero_ai1/main/";
 
   function norm(s) {
     return (s || "").toString().replace(/[‘’`´ʻʼ']/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
   }
 
   function getCurrentTier() {
+    let plan = "";
     try {
-      const saved = norm(localStorage.getItem("viero_plan") || localStorage.getItem("plan") || "");
-      if (saved.includes("ultra")) return "ultra";
-      if (saved.includes("max") || saved.includes("plus")) return "max";
-    } catch (e) {}
+      if (typeof window.vieroGetActivePlan === "function") plan = norm(window.vieroGetActivePlan());
+    } catch (_) {}
+    if (plan === "ultra") return "ultra";
+    if (plan === "plus" || plan === "max") return "max";
+    if (plan === "standart" || plan === "standard") return "standart";
     const badge = document.getElementById("plan-expiry-badge");
     const bt = norm(badge && badge.textContent);
     if (bt.includes("ultra")) return "ultra";
     if (bt.includes("max") || bt.includes("plus")) return "max";
-    const prog = norm(document.getElementById("plan-token-progress-text")?.textContent);
-    if (prog.includes("25,000")) return "ultra";
-    if (prog.includes("5,000")) return "max";
     return "standart";
   }
 
   function getSelectedModel() {
-    const t = getCurrentTier();
-    if (t === "ultra") return V8_MODELS.helium;
-    if (t === "max") return V8_MODELS.vortex;
+    const tier = getCurrentTier();
+    const maxRank = V8_TIER_RANK[tier] ?? 0;
+    let savedId = "";
+    try { savedId = norm(localStorage.getItem("viero_selected_model") || ""); } catch (_) {}
+    const saved = Object.values(V8_MODELS).find(m => m.id === savedId);
+    if (saved && (V8_TIER_RANK[saved.tier] ?? 99) <= maxRank) return saved;
+    if (tier === "ultra") return V8_MODELS.helium;
+    if (tier === "max") return V8_MODELS.vortex;
     return V8_MODELS.neon;
   }
 
@@ -13299,18 +13590,26 @@ TELEGRAM_BOT_TOKEN=
     if (container && !container.querySelector(".v81-models-injected")) {
       const wrap = document.createElement("div");
       wrap.className = "v81-models-injected grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full";
-      const activeTier = getCurrentTier();
+      const activeModel = getSelectedModel();
+      const maxRank = V8_TIER_RANK[getCurrentTier()] ?? 0;
       Object.values(V8_MODELS).forEach(m => {
         const btn = document.createElement("button");
         btn.type = "button";
+        const locked = (V8_TIER_RANK[m.tier] ?? 99) > maxRank;
         btn.className = "text-left p-3 rounded-xl border transition-colors " +
-          (m.tier === activeTier ? "bg-[#262624] border-[#D97757]" : "bg-[#1F1F1D] border-[#32322E] hover:border-[#D97757]/50");
+          (m.id === activeModel.id ? "bg-[#262624] border-[#D97757]" : "bg-[#1F1F1D] border-[#32322E] hover:border-[#D97757]/50") +
+          (locked ? " opacity-60" : "");
         btn.innerHTML = `<div class="flex items-center justify-between gap-2">
           <span class="text-xs font-semibold text-[#ECEAE4]">${m.name}</span>
           <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#D97757]/20 text-[#D97757]">${m.tierLabel}</span>
         </div>
         <div class="text-[11px] text-[#9E9B93] mt-1">${m.tierLabel} — ${m.ollama}</div>`;
         btn.addEventListener("click", () => {
+          if (locked) {
+            const msg = `${m.name} uchun ${m.tierLabel} tarifi kerak!`;
+            if (typeof window.showToast === "function") window.showToast(msg); else alert(msg);
+            return;
+          }
           try { localStorage.setItem("viero_selected_model", m.id); } catch (e) {}
           patchModelsUI();
         });
@@ -13381,69 +13680,54 @@ TELEGRAM_BOT_TOKEN=
     });
   }
 
-  // 4) GitHub Actions tunnel URL ini olish
-  async function resolveTunnelUrl(model) {
-    for (const f of [model.urlFile, "current_url.txt"]) {
-      try {
-        const r = await fetch(GITHUB_RAW + f + "?t=" + Date.now());
-        if (!r.ok) continue;
-        const txt = (await r.text()).trim().split("\n")[0].trim();
-        const idx = txt.indexOf("http");
-        const url = idx >= 0 ? txt.slice(idx).trim() : txt;
-        if (url.startsWith("http")) return url.replace(/\/$/, "");
-      } catch (e) {}
-    }
-    return null;
-  }
-
-  // 5) Jonli modelga so'rov
+  // 4) Jonli modelga so'rov (server token sarfi + autentifikatsiyalangan backend)
   async function askLiveModel(prompt, system) {
     const model = getSelectedModel();
+    const tier = getCurrentTier();
+    if ((V8_TIER_RANK[model.tier] ?? 99) > (V8_TIER_RANK[tier] ?? 0)) {
+      throw new Error(`${model.name} uchun ${model.tierLabel} tarifi kerak`);
+    }
+    if (typeof window.vieroSpendTokens !== "function") {
+      throw new Error("Token sarflash moduli yuklanmagan");
+    }
+    const spend = await window.vieroSpendTokens(model.id, { effort: "Medium", label: model.name });
     const apiBase = (window.VIERO_API_BASE || "").replace(/\/$/, "");
-
-    // A) Backend orqali
+    const token = typeof window.vieroGetIdToken === "function"
+      ? await window.vieroGetIdToken().catch(() => "")
+      : "";
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = "Bearer " + token;
+    if (spend && spend.ticket) headers["X-Usage-Ticket"] = spend.ticket;
     try {
-      const res = await fetch((apiBase || "") + "/api/generate", {
+      const res = await fetch((apiBase || "") + "/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           model: model.name,
           tier: model.tier,
           prompt,
           system: system || "Sen Viero AI yordamchisisan. O'zbek tilida aniq va qisqa javob ber.",
-          stream: false
+          stream: false,
+          usage_ticket: spend && spend.ticket ? spend.ticket : undefined
         })
       });
-      if (res.ok) {
-        const data = await res.json();
-        const text = data.response || data.reply || data.message || data.text;
-        if (text && text.trim()) return { text, model, source: "backend" };
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        if (res.status === 401) throw new Error("Avval hisobingizga kiring.");
+        if (res.status === 402) throw new Error(data.detail || data.error || "Token balansingiz yetarli emas.");
+        if (res.status === 403) throw new Error(data.detail || data.error || "Bu model uchun tarifingiz yetarli emas.");
+        throw new Error(data.detail || data.error || `Server xatosi (${res.status})`);
       }
-    } catch (e) {}
-
-    // B) To'g'ridan-to'g'ri GitHub Actions tunneliga
-    const tunnel = await resolveTunnelUrl(model);
-    if (tunnel) {
-      try {
-        const r2 = await fetch(tunnel + "/api/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: model.ollama,
-            prompt,
-            system: system || "",
-            stream: false
-          })
-        });
-        if (r2.ok) {
-          const d2 = await r2.json();
-          const text = d2.response || d2.reply;
-          if (text && text.trim()) return { text, model, source: "tunnel" };
-        }
-      } catch (e) {}
+      const text = data.response || (data.message && data.message.content) || data.reply || data.text || "";
+      if (text && text.trim()) return { text, model, source: "backend" };
+      throw new Error(`${model.name} bo'sh javob qaytardi`);
+    } catch (err) {
+      if (typeof window.vieroSyncMeFromServer === "function") {
+        await window.vieroSyncMeFromServer({ force: true, silent: true }).catch(() => {});
+      }
+      throw err instanceof Error ? err : new Error(String(err));
     }
-
-    throw new Error(`${model.name} (${model.ollama}) javob bermadi. GitHub Actions tunnel yoki backend holatini tekshiring.`);
   }
   window.vieroAskV8 = askLiveModel;
 

@@ -1,32 +1,56 @@
+from __future__ import annotations
+
+import base64
+import calendar
 import hashlib
 import hmac
+import json
 import os
 import re
+import secrets
 import sys
 import time
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
-# =========================
-# SOZLAMALAR
-# =========================
 OWNER = os.environ.get("GITHUB_OWNER", "pythondevoloper")
 REPO = os.environ.get("GITHUB_REPO", "viero_ai1")
 BRANCH = os.environ.get("GITHUB_BRANCH", "main")
 GITHUB_RAW = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}"
 
-APP_SECRET = (
-    os.environ.get("VIERO_SECRET")
+_raw_secret = os.environ.get("VIERO_SECRET_KEY") or os.environ.get("VIERO_SECRET")
+APP_SECRET = (_raw_secret or secrets.token_urlsafe(48)).encode("utf-8")
+BOT_API_SECRET = (
+    os.environ.get("VIERO_BOT_SECRET")
     or os.environ.get("VIERO_SECRET_KEY")
-    or "change-me-in-production"
-).encode("utf-8")
+    or os.environ.get("VIERO_SECRET")
+    or ""
+)
+TELEGRAM_LINK_TTL_SECONDS = int(os.environ.get("TELEGRAM_LINK_TTL_SECONDS", "86400"))
+TELEGRAM_BOT_USERNAME = (
+    os.environ.get("TELEGRAM_BOT_USERNAME")
+    or os.environ.get("VIERO_BOT_USERNAME")
+    or os.environ.get("BOT_USERNAME")
+    or ""
+).strip().lstrip("@")
+FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "viero-ai-32bce")
+FIREBASE_API_KEY = os.environ.get(
+    "FIREBASE_API_KEY", "AIzaSyAKZ-PIr1JKI9d7hl4jqOTbMOcn9ITPqCQ"
+)
+FIREBASE_JWKS_URL = (
+    "https://www.googleapis.com/service_accounts/v1/jwk/"
+    "securetoken@system.gserviceaccount.com"
+)
 
 OLLAMA_URL = os.environ.get(
     "OLLAMA_URL", "http://host.docker.internal:11434"
@@ -37,7 +61,6 @@ LOCAL_PORT = int(os.environ.get("LOCAL_PORT", "8000"))
 USE_GITHUB_TUNNEL = os.environ.get("VIERO_USE_GITHUB_TUNNEL", "0") == "1"
 LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "600"))
 
-# Tezlik uchun Ollama parametrlari (CPU runnerlar uchun)
 DEFAULT_NUM_CTX = int(os.environ.get("NUM_CTX", "4096"))
 DEFAULT_NUM_PREDICT = int(os.environ.get("NUM_PREDICT", "700"))
 DEFAULT_TEMPERATURE = float(os.environ.get("TEMPERATURE", "0.2"))
@@ -50,11 +73,7 @@ _raw_admin_hosts = (
     or os.environ.get("VIERO_ADMIN_HOSTS")
     or "admin.viero.uz,localhost,127.0.0.1"
 )
-ADMIN_HOSTS = {
-    h.strip().lower()
-    for h in _raw_admin_hosts.split(",")
-    if h.strip()
-}
+ADMIN_HOSTS = {h.strip().lower() for h in _raw_admin_hosts.split(",") if h.strip()}
 
 _default_origins = [
     "https://viero.uz",
@@ -71,14 +90,18 @@ ALLOWED_ORIGINS = (
     if _env_origins
     else _default_origins
 )
-ALLOWED_ORIGIN_REGEX = (
-    r"https://([a-z0-9-]+\.)*"
-    r"(trycloudflare\.com|lhr\.life|localhost\.run|web\.app|firebaseapp\.com|viero\.uz)$"
+ALLOWED_ORIGIN_REGEX = os.environ.get(
+    "VIERO_ALLOWED_ORIGIN_REGEX", r"https://([a-z0-9-]+\.)*viero\.uz$"
 )
 
-# =========================
-# MODELLAR (CPU uchun yengil)
-# =========================
+PLANS: dict[str, dict[str, Any]] = {
+    "standart": {"name": "Standart", "tokens": 1000, "daily_bonus": 50},
+    "plus": {"name": "Max", "tokens": 5000, "daily_bonus": 150},
+    "ultra": {"name": "Ultra", "tokens": 25000, "daily_bonus": 500},
+}
+SUPPORT_STATUSES = ["Yuborildi", "Ko'rib chiqilmoqda", "Hal qilindi"]
+ACTIVATION_PREFIXES = {"standart": "STANDART", "plus": "MAX", "ultra": "ULTRA"}
+
 MODELS: dict[str, dict[str, Any]] = {
     "neon": {
         "id": "neon",
@@ -106,6 +129,9 @@ MODELS: dict[str, dict[str, Any]] = {
     },
 }
 
+PLAN_TIER_RANK = {"standart": 0, "plus": 1, "max": 1, "ultra": 2}
+MODEL_TIER_RANK = {"standart": 0, "max": 1, "ultra": 2}
+
 TIER_TO_MODEL = {
     "standart": MODELS["neon"],
     "standard": MODELS["neon"],
@@ -118,6 +144,210 @@ TIER_TO_MODEL = {
     "helium": MODELS["helium"],
 }
 
+try:
+    from sqlalchemy import (
+        Boolean,
+        Column,
+        DateTime,
+        ForeignKey,
+        Integer,
+        String,
+        Text,
+        create_engine,
+        func,
+        inspect,
+        text,
+        update,
+        or_,
+        UniqueConstraint,
+    )
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import Session, declarative_base, sessionmaker
+
+    DB_DRIVER_AVAILABLE = True
+except Exception:
+    DB_DRIVER_AVAILABLE = False
+    Session = Any  # type: ignore
+    User = Any  # type: ignore
+
+try:
+    import jwt
+    from jwt import PyJWKClient
+
+    JWT_AVAILABLE = True
+except Exception:
+    JWT_AVAILABLE = False
+    PyJWKClient = None  # type: ignore
+
+ALLOW_ANONYMOUS_GENERATE = os.environ.get(
+    "VIERO_ALLOW_ANONYMOUS_GENERATE", "0"
+).lower() in {"1", "true", "yes", "on"}
+
+if DB_DRIVER_AVAILABLE:
+    DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./viero_ai.db")
+    connect_args = (
+        {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+    )
+    engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
+    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base = declarative_base()
+
+    class User(Base):
+        __tablename__ = "users"
+
+        id = Column(Integer, primary_key=True, index=True)
+        firebase_uid = Column(String(128), unique=True, index=True, nullable=True)
+        email = Column(String(255), unique=True, index=True, nullable=False)
+        full_name = Column(String(120), default="Foydalanuvchi")
+        password_hash = Column(String(255), nullable=False, default="")
+        plan_key = Column(String(32), default="standart", nullable=False)
+        tokens = Column(Integer, default=1000, nullable=False)
+        plan_expires_at = Column(DateTime(timezone=True), nullable=True)
+        last_daily_bonus_date = Column(String(10), default="")
+        last_monthly_reset = Column(String(7), default="")
+        created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    class ActivationCode(Base):
+        __tablename__ = "activation_codes"
+
+        id = Column(Integer, primary_key=True, index=True)
+        code = Column(String(64), unique=True, index=True, nullable=False)
+        plan_key = Column(String(32), nullable=False)
+        issued_to_email = Column(String(255), default="")
+        used = Column(Boolean, default=False, nullable=False)
+        used_by_email = Column(String(255), default="")
+        created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    class TokenUsageLog(Base):
+        __tablename__ = "token_usage_logs"
+
+        id = Column(Integer, primary_key=True, index=True)
+        user_id = Column(
+            Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        )
+        model_name = Column(String(64), nullable=False)
+        cost = Column(Integer, nullable=False)
+        remaining_tokens = Column(Integer, nullable=False)
+        created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    class SupportTicket(Base):
+        __tablename__ = "support_tickets"
+
+        id = Column(Integer, primary_key=True, index=True)
+        ticket_code = Column(String(24), unique=True, index=True, nullable=False)
+        user_id = Column(
+            Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+        )
+        category = Column(String(64), nullable=False)
+        contact = Column(String(120), default="")
+        message = Column(Text, nullable=False)
+        plan_name = Column(String(32), default="Standart")
+        status = Column(String(32), default="Yuborildi", nullable=False)
+        created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    class ChatRecord(Base):
+        __tablename__ = "chats"
+        __table_args__ = (
+            UniqueConstraint("user_id", "client_chat_id", name="ux_chats_user_client"),
+        )
+
+        id = Column(Integer, primary_key=True, index=True)
+        user_id = Column(
+            Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        )
+        client_chat_id = Column(String(64), index=True, nullable=False)
+        title = Column(String(120), default="Yangi suhbat")
+        folder = Column(String(32), default="Umumiy")
+        pinned = Column(Boolean, default=False)
+        messages_json = Column(Text, default="[]")
+        updated_at = Column(
+            DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+        )
+
+    class BillingSettings(Base):
+        __tablename__ = "billing_settings"
+
+        id = Column(Integer, primary_key=True, index=True)
+        plus_price = Column(String(120), default="Narxi keyinroq belgilanadi")
+        ultra_price = Column(String(120), default="Narxi keyinroq belgilanadi")
+        card_number = Column(
+            String(160),
+            default=os.environ.get(
+                "CARD_NUMBER", "8600 0000 0000 0000 (Ism Familiya)"
+            ),
+        )
+        updated_at = Column(
+            DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+        )
+
+    class TelegramLinkToken(Base):
+        __tablename__ = "telegram_link_tokens"
+
+        id = Column(Integer, primary_key=True, index=True)
+        token = Column(String(80), unique=True, index=True, nullable=False)
+        user_id = Column(
+            Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        )
+        plan_key = Column(String(32), nullable=False)
+        status = Column(String(24), default="pending", nullable=False)
+        telegram_chat_id = Column(String(64), default="")
+        created_at = Column(DateTime(timezone=True), server_default=func.now())
+        approved_at = Column(DateTime(timezone=True), nullable=True)
+
+    class CliLicense(Base):
+        __tablename__ = "cli_licenses"
+
+        id = Column(Integer, primary_key=True, index=True)
+        license_key = Column(String(96), unique=True, index=True, nullable=False)
+        device_id_hash = Column(String(128), nullable=False)
+        plan_key = Column(String(32), nullable=False)
+        expires_at = Column(DateTime(timezone=True), nullable=False)
+        created_at = Column(DateTime(timezone=True), server_default=func.now())
+        last_seen_at = Column(DateTime(timezone=True), nullable=True)
+
+    class UsageTicket(Base):
+        __tablename__ = "usage_tickets"
+
+        id = Column(Integer, primary_key=True, index=True)
+        ticket_hash = Column(String(128), unique=True, index=True, nullable=False)
+        user_id = Column(
+            Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        )
+        model_name = Column(String(64), nullable=False)
+        cost = Column(Integer, nullable=False)
+        expires_at = Column(Integer, nullable=False)
+        used = Column(Boolean, default=False, nullable=False)
+        refunded = Column(Boolean, default=False, nullable=False)
+        created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    Base.metadata.create_all(bind=engine)
+    with engine.begin() as _conn:
+        try:
+            _cols = {c["name"] for c in inspect(_conn).get_columns("users")}
+        except Exception:
+            _cols = set()
+        if _cols and "firebase_uid" not in _cols:
+            _conn.execute(text("ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128)"))
+        if _cols:
+            try:
+                _conn.execute(
+                    text(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_firebase_uid "
+                        "ON users (firebase_uid)"
+                    )
+                )
+            except Exception:
+                pass
+        try:
+            _conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ux_chats_user_client "
+                    "ON chats (user_id, client_chat_id)"
+                )
+            )
+        except Exception:
+            pass
+
 _url_cache: dict[str, tuple[str, float]] = {}
 URL_CACHE_TTL = 300
 
@@ -125,41 +355,86 @@ RATE_LIMIT = int(os.environ.get("RATE_LIMIT", "120"))
 RATE_WINDOW = int(os.environ.get("RATE_WINDOW", "60"))
 _rate: dict[str, list[float]] = defaultdict(list)
 
-app = FastAPI(title="Viero Backend", version="2.3.0")
-
+app = FastAPI(title="Viero Backend", version="3.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_origin_regex=ALLOWED_ORIGIN_REGEX,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "HEAD", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
     allow_headers=["*"],
 )
 
 
-# =========================
-# YORDAMCHILAR
-# =========================
+def _require_db() -> None:
+    if not DB_DRIVER_AVAILABLE:
+        raise HTTPException(status_code=503, detail="Ma'lumotlar bazasi sozlanmagan")
+
+
+def get_db():
+    if not DB_DRIVER_AVAILABLE:
+        yield None
+        return
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso_utc(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.isoformat()
+
+
+def canonical_plan(plan_key: str | None) -> str:
+    key = (plan_key or "").strip().lower()
+    if key == "max":
+        key = "plus"
+    return key if key in PLANS else "standart"
+
+
+def plan_name(plan_key: str | None) -> str:
+    return PLANS[canonical_plan(plan_key)]["name"]
+
+
 def client_ip(request: Request) -> str:
+    xri = request.headers.get("x-real-ip", "").strip()
+    if xri:
+        return xri
     xff = request.headers.get("x-forwarded-for", "")
     if xff:
-        return xff.split(",")[0].strip()
-    xri = request.headers.get("x-real-ip", "")
-    if xri:
-        return xri.strip()
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        if parts:
+            return parts[-1]
     return request.client.host if request.client else "unknown"
 
 
 def check_rate(request: Request) -> None:
     ip = client_ip(request)
     now = time.time()
-    window = [t for t in _rate[ip] if now - t < RATE_WINDOW]
+    window = [t for t in _rate.get(ip, []) if now - t < RATE_WINDOW]
     if len(window) >= RATE_LIMIT:
         raise HTTPException(
             status_code=429, detail="Juda ko'p so'rov. Birozdan keyin urinib ko'ring."
         )
     window.append(now)
     _rate[ip] = window
+    if len(_rate) > 2048:
+        stale_before = now - max(RATE_WINDOW * 5, 300)
+        for key in [k for k, v in _rate.items() if not v or v[-1] < stale_before]:
+            _rate.pop(key, None)
+        if len(_admin_failures) > 2048:
+            for key, rec in list(_admin_failures.items()):
+                if rec.get("locked_until", 0) and rec["locked_until"] < now - 300:
+                    _admin_failures.pop(key, None)
 
 
 def hash_password(password: str, salt: bytes | None = None) -> str:
@@ -170,7 +445,7 @@ def hash_password(password: str, salt: bytes | None = None) -> str:
 
 def verify_password(password: str, stored: str) -> bool:
     try:
-        salt_hex, key_hex = stored.split(":")
+        salt_hex, key_hex = stored.split(":", 1)
         salt = bytes.fromhex(salt_hex)
         expected = bytes.fromhex(key_hex)
         actual = hashlib.pbkdf2_hmac(
@@ -186,25 +461,34 @@ def sign_token(data: str) -> str:
     return f"{data}.{sig}"
 
 
-def verify_token(token: str) -> bool:
+def decode_token(token: str) -> str | None:
     try:
         data, sig = token.rsplit(".", 1)
         expected = hmac.new(APP_SECRET, data.encode("utf-8"), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(sig, expected):
-            return False
-        _, exp_s = data.split(":", 1)
-        return int(exp_s) >= int(time.time())
+            return None
+        kind, exp_s = data.rsplit(":", 1)
+        if int(exp_s) < int(time.time()):
+            return None
+        return kind
     except Exception:
-        return False
+        return None
+
+
+def verify_token(token: str) -> bool:
+    return decode_token(token) is not None
 
 
 def host_from_request(request: Request) -> str:
-    xfh = request.headers.get("x-forwarded-host")
-    raw = xfh or request.headers.get("host") or ""
-    return raw.split(":")[0].strip().lower()
+    raw = (request.headers.get("host") or "").strip().lower()
+    if raw.startswith("["):
+        return raw.split("]", 1)[0] + "]"
+    return raw.split(":", 1)[0]
 
 
-def resolve_model_info(model_name: str | None = None, tier: str | None = None) -> dict[str, Any]:
+def resolve_model_info(
+    model_name: str | None = None, tier: str | None = None
+) -> dict[str, Any]:
     key = (model_name or "").strip().lower()
     if key in TIER_TO_MODEL:
         return TIER_TO_MODEL[key]
@@ -233,9 +517,6 @@ def resolve_html_path() -> str:
     return "/app/viero_ai_studio.html"
 
 
-# =========================
-# TUNNEL URL
-# =========================
 async def get_tunnel_url(model_info: dict[str, Any]) -> str | None:
     if not USE_GITHUB_TUNNEL:
         return None
@@ -260,8 +541,10 @@ async def get_tunnel_url(model_info: dict[str, Any]) -> str | None:
 
                 if not url.startswith("https://"):
                     continue
-                if "admin.localhost.run" in url or url in ("https://localhost.run", "https://www.localhost.run"):
-                    print(f"[tunnel] Noto'g'ri URL rad etildi: {url}")
+                if "admin.localhost.run" in url or url in (
+                    "https://localhost.run",
+                    "https://www.localhost.run",
+                ):
                     continue
 
                 _url_cache[key] = (url, now)
@@ -272,35 +555,479 @@ async def get_tunnel_url(model_info: dict[str, Any]) -> str | None:
     return cached[0] if cached and "admin.localhost.run" not in cached[0] else None
 
 
-# =========================
-# PYDANTIC MODELLAR
-# =========================
-class GenerateRequest(BaseModel):
-    model: str = "Neon 1.1"
-    tier: str | None = None
-    prompt: str
-    system: str = ""
-    stream: bool = False
-    options: dict[str, Any] | None = None
+_fb_jwk_client = None
+_fb_token_cache: dict[str, tuple[dict[str, Any], float]] = {}
 
 
-class ChatMessage(BaseModel):
-    role: str
-    content: str
+def _decode_jwt_payload_unverified(token: str) -> dict[str, Any]:
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise ValueError("Token formati noto'g'ri")
+    body = parts[1] + "=" * (-len(parts[1]) % 4)
+    return json.loads(base64.urlsafe_b64decode(body.encode("ascii")))
 
 
-class ChatRequest(BaseModel):
-    prompt: str | None = None
-    messages: list[ChatMessage] | None = None
-    system: str = ""
-    stream: bool = False
-    model: str | None = None
-    tier: str | None = None
+def verify_firebase_id_token(id_token: str) -> dict[str, Any]:
+    if not id_token:
+        raise ValueError("Token yo'q")
+    now = time.time()
+    cached = _fb_token_cache.get(id_token)
+    if cached and cached[1] > now:
+        return cached[0]
+
+    payload: dict[str, Any] | None = None
+    last_error: Exception | None = None
+
+    if JWT_AVAILABLE:
+        try:
+            global _fb_jwk_client
+            if _fb_jwk_client is None:
+                _fb_jwk_client = PyJWKClient(FIREBASE_JWKS_URL, cache_keys=True)
+            signing_key = _fb_jwk_client.get_signing_key_from_jwt(id_token)
+            payload = jwt.decode(
+                id_token,
+                signing_key.key,
+                algorithms=["RS256"],
+                audience=FIREBASE_PROJECT_ID,
+                issuer=f"https://securetoken.google.com/{FIREBASE_PROJECT_ID}",
+                options={"require": ["exp", "iat", "aud", "iss", "sub"]},
+            )
+        except Exception as exc:
+            last_error = exc
+            payload = None
+
+    if payload is None:
+        try:
+            r = httpx.post(
+                "https://identitytoolkit.googleapis.com/v1/accounts:lookup",
+                params={"key": FIREBASE_API_KEY},
+                json={"idToken": id_token},
+                timeout=10.0,
+            )
+            if r.status_code != 200:
+                raise ValueError("Firebase token yaroqsiz")
+            users = r.json().get("users") or []
+            if not users:
+                raise ValueError("Firebase foydalanuvchi topilmadi")
+            u = users[0]
+            claims = _decode_jwt_payload_unverified(id_token)
+            now_int = int(time.time())
+            if (
+                claims.get("aud") != FIREBASE_PROJECT_ID
+                or claims.get("iss")
+                != f"https://securetoken.google.com/{FIREBASE_PROJECT_ID}"
+                or int(claims.get("exp", 0)) <= now_int
+                or claims.get("sub") != u.get("localId")
+            ):
+                raise ValueError("Firebase token tekshiruvi muvaffaqiyatsiz")
+            payload = {
+                "sub": u.get("localId"),
+                "email": u.get("email", ""),
+                "email_verified": bool(u.get("emailVerified")),
+                "name": u.get("displayName", "") or claims.get("name", ""),
+                "exp": int(claims.get("exp", now_int + 300)),
+            }
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise RuntimeError(f"Firebase tekshiruv xizmatiga ulanmadi: {exc}") from exc
+
+    if not payload or not payload.get("sub") or not payload.get("email"):
+        raise ValueError("Firebase tokenida foydalanuvchi ma'lumoti yo'q")
+
+    exp_ts = min(float(payload.get("exp", now + 300)), now + 300)
+    if len(_fb_token_cache) > 500:
+        for key in [k for k, v in _fb_token_cache.items() if v[1] <= now]:
+            _fb_token_cache.pop(key, None)
+    _fb_token_cache[id_token] = (payload, exp_ts)
+    return payload
 
 
-class AdminLoginPayload(BaseModel):
-    password: str = ""
-    pin: str = ""
+def enforce_plan_expiry(user: User, db: Session) -> bool:  # type: ignore[valid-type]
+    plan_key = canonical_plan(user.plan_key)
+    if plan_key == "standart" or user.plan_expires_at is None:
+        return False
+    expires = user.plan_expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires > utcnow():
+        return False
+    user.plan_key = "standart"
+    user.tokens = PLANS["standart"]["tokens"]
+    user.plan_expires_at = None
+    db.add(
+        TokenUsageLog(
+            user_id=user.id,
+            model_name="TARIF MUDDATI TUGADI",
+            cost=0,
+            remaining_tokens=user.tokens,
+        )
+    )
+    db.commit()
+    db.refresh(user)
+    return True
+
+
+def ensure_model_tier_allowed(user: User, model_info: dict[str, Any]) -> None:  # type: ignore[valid-type]
+    required = MODEL_TIER_RANK.get(model_info.get("tier", "standart"), 0)
+    current = PLAN_TIER_RANK.get(canonical_plan(user.plan_key), 0)
+    if current < required:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"{model_info.get('name', 'Model')} uchun kamida "
+                f"{model_info.get('tier_label', 'Max')} tarifi kerak"
+            ),
+        )
+
+
+def required_tier_for_spend_model(resolved: str) -> int | None:
+    value = (resolved or "").strip().lower()
+    if value in {"neon", "neon 1.1", "standart", "standard"}:
+        return 0
+    if value in {"vortex", "vortex 1.1", "dev_plus"}:
+        return 1
+    if value in {"helium", "helium 1.1", "dev_ultra"}:
+        return 2
+    return None
+
+
+def check_and_apply_monthly_reset(user: User, db: Session) -> bool:  # type: ignore[valid-type]
+    now = utcnow()
+    last_day = calendar.monthrange(now.year, now.month)[1]
+    month_key = f"{now.year}-{now.month:02d}"
+    prev_month = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    is_last_hour = now.day == last_day and now.hour == 23
+    last_reset = user.last_monthly_reset or ""
+    missed_prev = bool(last_reset and last_reset < prev_month)
+
+    if (is_last_hour and last_reset != month_key) or missed_prev:
+        plan = PLANS.get(canonical_plan(user.plan_key), PLANS["standart"])
+        user.tokens = plan["tokens"]
+        user.last_monthly_reset = month_key if is_last_hour else prev_month
+        db.add(
+            TokenUsageLog(
+                user_id=user.id,
+                model_name="OYLIK RESET",
+                cost=0,
+                remaining_tokens=user.tokens,
+            )
+        )
+        db.commit()
+        db.refresh(user)
+        return True
+    if not last_reset:
+        user.last_monthly_reset = prev_month
+        db.commit()
+    return False
+
+
+def _user_from_firebase_payload(db: Session, payload: dict[str, Any]) -> User:  # type: ignore[valid-type]
+    uid = str(payload.get("sub") or "").strip()
+    email = str(payload.get("email") or "").strip().lower()
+    if not payload.get("email_verified"):
+        raise HTTPException(status_code=403, detail="Email tasdiqlanmagan")
+    if not uid or not email:
+        raise HTTPException(status_code=401, detail="Firebase tokenida email yo'q")
+
+    user = db.query(User).filter(User.firebase_uid == uid).first()
+    if not user:
+        user = db.query(User).filter(User.email == email).first()
+        if user:
+            if user.firebase_uid and user.firebase_uid != uid:
+                raise HTTPException(
+                    status_code=409, detail="Bu email boshqa hisobga bog'langan"
+                )
+            user.firebase_uid = uid
+        else:
+            user = User(
+                email=email,
+                firebase_uid=uid,
+                full_name=str(payload.get("name") or email.split("@")[0] or "Foydalanuvchi")[:120],
+                password_hash="",
+                plan_key="standart",
+                tokens=PLANS["standart"]["tokens"],
+            )
+            db.add(user)
+    if user.full_name == "Foydalanuvchi" and payload.get("name"):
+        user.full_name = str(payload["name"])[:120]
+    plan_key = canonical_plan(user.plan_key)
+    if user.plan_key != plan_key:
+        user.plan_key = plan_key
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        user = db.query(User).filter(User.firebase_uid == uid).first()
+        if not user:
+            user = db.query(User).filter(User.email == email).first()
+            if user:
+                if user.firebase_uid and user.firebase_uid != uid:
+                    raise HTTPException(
+                        status_code=409, detail="Bu email boshqa hisobga bog'langan"
+                    )
+                user.firebase_uid = uid
+                try:
+                    db.commit()
+                except IntegrityError:
+                    db.rollback()
+                    user = None
+            if not user:
+                raise HTTPException(
+                    status_code=409, detail="Bu email boshqa hisobga bog'langan"
+                )
+        else:
+            db.refresh(user)
+    db.refresh(user)
+    enforce_plan_expiry(user, db)
+    check_and_apply_monthly_reset(user, db)
+    return user
+
+
+def get_current_user(
+    request: Request, db: Session = Depends(get_db)
+) -> User:  # type: ignore[valid-type]
+    _require_db()
+    auth = request.headers.get("authorization", "")
+    if not auth.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Avtorizatsiya talab qilinadi")
+    token = auth[7:].strip()
+    try:
+        payload = verify_firebase_id_token(token)
+    except ValueError:
+        raise HTTPException(
+            status_code=401, detail="Firebase token yaroqsiz yoki muddati tugagan"
+        )
+    except RuntimeError:
+        raise HTTPException(
+            status_code=503, detail="Autentifikatsiya xizmati bilan aloqa yo'q"
+        )
+    return _user_from_firebase_payload(db, payload)
+
+
+def get_optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:  # type: ignore[valid-type]
+    auth = request.headers.get("authorization", "")
+    if not auth.lower().startswith("bearer "):
+        return None
+    try:
+        return get_current_user(request, db)
+    except HTTPException:
+        return None
+
+
+def require_admin(request: Request) -> str:
+    host = host_from_request(request)
+    if host not in ADMIN_HOSTS:
+        raise HTTPException(status_code=403, detail="Admin host ruxsat etilmagan")
+    auth = request.headers.get("authorization", "")
+    token = ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    if not token or decode_token(token) != "admin":
+        raise HTTPException(
+            status_code=401, detail="Admin token yaroqsiz yoki muddati tugagan"
+        )
+    return token
+
+
+def _telegram_link_expired(row: "TelegramLinkToken") -> bool:  # type: ignore[valid-type]
+    created = getattr(row, "created_at", None)
+    if created is None:
+        return False
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    return created < utcnow() - timedelta(seconds=TELEGRAM_LINK_TTL_SECONDS)
+
+
+def _require_bot_secret(request: Request) -> None:
+    provided = request.headers.get("x-bot-secret", "").strip()
+    if not BOT_API_SECRET or not provided or not hmac.compare_digest(
+        provided, BOT_API_SECRET
+    ):
+        raise HTTPException(status_code=403, detail="Bot ruxsati rad etildi")
+
+
+def _hash_value(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def token_cost_for(
+    plan_key: str,
+    model: str,
+    effort: str = "Medium",
+    video_quality: str = "",
+    image_quality: str = "",
+) -> int:
+    plan = canonical_plan(plan_key)
+    resolved = (model or "").strip().lower()
+    effort = (effort or "Medium").strip()
+
+    if resolved == "video":
+        if plan == "ultra" and video_quality == "ultra4k":
+            return 110
+        if plan == "ultra" and video_quality == "ultra":
+            return 85
+        if plan in {"plus", "ultra"} and video_quality == "plus":
+            return 60
+        return 40
+    if resolved == "social":
+        if plan == "ultra":
+            return 45
+        if plan == "plus":
+            return 30
+        return 20
+    if resolved == "office":
+        if plan == "ultra":
+            return 45
+        if plan == "plus":
+            return 30
+        return 20
+    if resolved == "image":
+        if plan == "ultra" and image_quality == "ultra":
+            return 60
+        if plan in {"plus", "ultra"} and image_quality == "plus":
+            return 40
+        return 25
+    if resolved == "dev_ultra":
+        return {"Low": 30, "Medium": 45, "High": 65}.get(effort, 90)
+    if resolved == "dev_plus":
+        return {"Low": 20, "Medium": 30, "High": 45}.get(effort, 65)
+    if resolved == "dev":
+        return {"Low": 15, "Medium": 25, "High": 35}.get(effort, 50)
+    if plan == "ultra":
+        return {"Low": 15, "Medium": 22, "High": 32}.get(effort, 45)
+    if plan == "plus":
+        return {"Low": 10, "Medium": 15, "High": 22}.get(effort, 30)
+    return {"Low": 5, "Medium": 10, "High": 15}.get(effort, 25)
+
+
+def _issue_usage_ticket(db: Session, user: User, model_name: str, cost: int) -> str:  # type: ignore[valid-type]
+    raw = secrets.token_urlsafe(32)
+    db.add(
+        UsageTicket(
+            ticket_hash=_hash_value(raw),
+            user_id=user.id,
+            model_name=model_name[:64],
+            cost=cost,
+            expires_at=int(time.time()) + 180,
+        )
+    )
+    db.commit()
+    return raw
+
+
+TICKET_MODEL_ALIASES = {
+    "neon": {"neon", "neon 1.1", "standart", "standard", "free", "chat", "dev"},
+    "vortex": {"vortex", "vortex 1.1", "dev_plus"},
+    "helium": {"helium", "helium 1.1", "dev_ultra"},
+}
+
+
+def _consume_usage_ticket(
+    db: Session,
+    user: User,  # type: ignore[valid-type]
+    raw_ticket: str | None,
+    expected_model_id: str,
+) -> UsageTicket:
+    if not raw_ticket:
+        raise HTTPException(
+            status_code=403, detail="Avval token sarflang (usage ticket yo'q)"
+        )
+    now = int(time.time())
+    row = (
+        db.query(UsageTicket)
+        .filter(UsageTicket.ticket_hash == _hash_value(raw_ticket.strip()))
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=403, detail="Usage ticket yaroqsiz")
+    if row.user_id != user.id:
+        raise HTTPException(status_code=403, detail="Usage ticket boshqa hisobga tegishli")
+    if row.used:
+        raise HTTPException(status_code=403, detail="Usage ticket allaqachon ishlatilgan")
+    if row.expires_at < now:
+        raise HTTPException(status_code=403, detail="Usage ticket muddati tugagan")
+    ticket_model = (row.model_name or "").strip().lower()
+    allowed_aliases = TICKET_MODEL_ALIASES.get(expected_model_id, {expected_model_id})
+    if ticket_model not in allowed_aliases:
+        raise HTTPException(
+            status_code=403, detail="Usage ticket boshqa model uchun olingan"
+        )
+    minimum_cost = token_cost_for(user.plan_key, ticket_model, "Low", "", "")
+    if int(row.cost) < minimum_cost:
+        raise HTTPException(
+            status_code=403, detail="Usage ticket narxi model tarifiga mos emas"
+        )
+    claimed = (
+        db.query(UsageTicket)
+        .filter(
+            UsageTicket.id == row.id,
+            UsageTicket.used.is_(False),
+            UsageTicket.expires_at >= now,
+        )
+        .update({UsageTicket.used: True}, synchronize_session=False)
+    )
+    if claimed != 1:
+        db.rollback()
+        raise HTTPException(status_code=403, detail="Usage ticket allaqachon ishlatilgan")
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _refund_usage_ticket(db: Session, ticket_row: UsageTicket | None) -> None:  # type: ignore[valid-type]
+    if ticket_row is None:
+        return
+    claimed = (
+        db.query(UsageTicket)
+        .filter(UsageTicket.id == ticket_row.id, UsageTicket.refunded.is_(False))
+        .update({UsageTicket.refunded: True}, synchronize_session=False)
+    )
+    if claimed != 1:
+        db.rollback()
+        return
+    user = db.query(User).filter(User.id == ticket_row.user_id).first()
+    if not user:
+        db.rollback()
+        return
+    refund = int(ticket_row.cost)
+    user.tokens = int(user.tokens or 0) + refund
+    db.add(
+        TokenUsageLog(
+            user_id=user.id,
+            model_name=f"{ticket_row.model_name} (QAYTARILDI)"[:64],
+            cost=-refund,
+            remaining_tokens=user.tokens,
+        )
+    )
+    db.commit()
+    db.refresh(ticket_row)
+
+
+def _active_plan_expiry(user: User) -> datetime | None:  # type: ignore[valid-type]
+    expires = user.plan_expires_at
+    if expires is None:
+        return None
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    return expires if expires > utcnow() else None
+
+
+def _apply_plan_grant(user: User, plan_key: str) -> str:  # type: ignore[valid-type]
+    now = utcnow()
+    current_key = canonical_plan(user.plan_key)
+    new_key = canonical_plan(plan_key)
+    current_rank = PLAN_TIER_RANK.get(current_key, 0)
+    new_rank = PLAN_TIER_RANK.get(new_key, 0)
+    active_expiry = _active_plan_expiry(user)
+    target_key = new_key
+    if active_expiry and current_rank > new_rank:
+        target_key = current_key
+    base = max(now, active_expiry) if active_expiry else now
+    user.plan_key = target_key
+    user.tokens = max(int(user.tokens or 0), int(PLANS[target_key]["tokens"]))
+    user.plan_expires_at = base + timedelta(days=30)
+    return target_key
 
 
 def quick_uzbek_reply(model_info: dict[str, Any], prompt: str) -> str | None:
@@ -314,8 +1041,14 @@ def quick_uzbek_reply(model_info: dict[str, Any], prompt: str) -> str | None:
         )
 
     identity_keys = [
-        "sen kimsan", "isming nima", "kim sen", "o'zingni tanishtir",
-        "ozingni tanishtir", "sen kim", "kim yasadi", "nima qila olasan",
+        "sen kimsan",
+        "isming nima",
+        "kim sen",
+        "o'zingni tanishtir",
+        "ozingni tanishtir",
+        "sen kim",
+        "kim yasadi",
+        "nima qila olasan",
     ]
     if any(k in p for k in identity_keys):
         return (
@@ -327,36 +1060,72 @@ def quick_uzbek_reply(model_info: dict[str, Any], prompt: str) -> str | None:
 
 
 def _sanitize_plain_text(model_info: dict[str, Any], t: str) -> str:
-    t = re.sub(r'\bQwen\b', f'Viero AI ({model_info["name"]})', t, flags=re.IGNORECASE)
+    t = re.sub(r"\bQwen\b", f'Viero AI ({model_info["name"]})', t, flags=re.IGNORECASE)
     t = re.sub(
-        r'Ben\s+Viero AI[^.!?\n]*asistan[ıi]d[ıi]r[.!?]?',
-        f'Men Viero AI ({model_info["name"]}) yordamchisiman.',
+        r"Ben\s+Viero AI[^.!?\n]*asistan[ıi]d[ıi]r[.!?]?",
+        f"Men Viero AI ({model_info['name']}) yordamchisiman.",
         t,
         flags=re.IGNORECASE,
     )
-    t = re.sub(r'asistan[ıi]d[ıi]r', 'yordamchisiman', t, flags=re.IGNORECASE)
-    t = re.sub(r'\bSize nasıl yardımcı olabilirim\??', 'Sizga qanday yordam bera olaman?', t, flags=re.IGNORECASE)
-    t = re.sub(r'\bnasıl yardımcı olabilirim\??', 'qanday yordam bera olaman?', t, flags=re.IGNORECASE)
-    t = re.sub(r'\byardımcı olabilirim\??', 'yordam bera olaman', t, flags=re.IGNORECASE)
-    t = re.sub(r'\bSalam!', 'Assalomu alaykum!', t)
-    t = re.sub(r'\bMerhaba\b', 'Assalomu alaykum', t, flags=re.IGNORECASE)
-    t = re.sub(r'\bBen\s+', 'Men ', t)
-    t = re.sub(r'равно', '=', t)
-    t = re.sub(r'\b(ya da)\b', 'yoki', t, flags=re.IGNORECASE)
-    t = re.sub(r'\b(fikriyalar)\b', "g'oyalar", t, flags=re.IGNORECASE)
-    t = re.sub(r'\b(qurumlar)\b', 'tuzilmalar', t, flags=re.IGNORECASE)
-    t = re.sub(r'\b(bana)\b', 'menga', t, flags=re.IGNORECASE)
+    t = re.sub(r"asistan[ıi]d[ıi]r", "yordamchisiman", t, flags=re.IGNORECASE)
+    t = re.sub(
+        r"\bSize nasıl yardımcı olabilirim\??",
+        "Sizga qanday yordam bera olaman?",
+        t,
+        flags=re.IGNORECASE,
+    )
+    t = re.sub(
+        r"\bnasıl yardımcı olabilirim\??",
+        "qanday yordam bera olaman?",
+        t,
+        flags=re.IGNORECASE,
+    )
+    t = re.sub(r"\byardımcı olabilirim\??", "yordam bera olaman", t, flags=re.IGNORECASE)
+    t = re.sub(r"\bSalam!", "Assalomu alaykum!", t)
+    t = re.sub(r"\bMerhaba\b", "Assalomu alaykum", t, flags=re.IGNORECASE)
+    t = re.sub(r"\bBen\s+", "Men ", t)
+    t = re.sub(r"равно", "=", t)
+    t = re.sub(r"\b(ya da)\b", "yoki", t, flags=re.IGNORECASE)
+    t = re.sub(r"\b(fikriyalar)\b", "g'oyalar", t, flags=re.IGNORECASE)
+    t = re.sub(r"\b(qurumlar)\b", "tuzilmalar", t, flags=re.IGNORECASE)
+    t = re.sub(r"\b(bana)\b", "menga", t, flags=re.IGNORECASE)
     return t
 
 
 def sanitize_model_response(model_info: dict[str, Any], text: str) -> str:
     if not text:
         return text
-    # Kod bloklarini (```...```) buzmaslik uchun alohida ajratamiz
-    parts = re.split(r'(```[\s\S]*?```)', text)
+    parts = re.split(r"(```[\s\S]*?```)", text)
     for i in range(0, len(parts), 2):
         parts[i] = _sanitize_plain_text(model_info, parts[i])
     return "".join(parts)
+
+
+OPTION_LIMITS: dict[str, tuple[float, float]] = {
+    "num_ctx": (512, float(max(DEFAULT_NUM_CTX, 512))),
+    "num_predict": (16, float(max(DEFAULT_NUM_PREDICT, 16))),
+    "temperature": (0.0, 1.5),
+    "top_p": (0.1, 1.0),
+    "repeat_penalty": (0.8, 2.0),
+}
+
+
+def sanitize_generation_options(extra_options: dict[str, Any] | None) -> dict[str, Any]:
+    cleaned: dict[str, Any] = {}
+    if not extra_options:
+        return cleaned
+    for key, (minimum, maximum) in OPTION_LIMITS.items():
+        if key not in extra_options:
+            continue
+        try:
+            value = float(extra_options[key])
+        except (TypeError, ValueError):
+            continue
+        if not (value == value and abs(value) != float("inf")):
+            continue
+        value = max(minimum, min(maximum, value))
+        cleaned[key] = int(value) if key in {"num_ctx", "num_predict"} else value
+    return cleaned
 
 
 def build_fast_payload(
@@ -374,7 +1143,7 @@ def build_fast_payload(
         "repeat_penalty": 1.05,
     }
     if extra_options:
-        options.update(extra_options)
+        options.update(sanitize_generation_options(extra_options))
 
     sys_text = system or (
         f"Sen Viero AI ({model_info['name']}) — professional dasturlash va kod yozish yordamchisisan. "
@@ -404,48 +1173,253 @@ def build_fast_payload(
 
 
 async def call_tunnel_generate(tunnel: str, payload: dict[str, Any], stream: bool):
-    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
-        if stream:
-            async def gen():
-                async with client.stream("POST", f"{tunnel}/api/generate", json=payload) as r:
-                    if r.status_code >= 400:
-                        text = await r.aread()
-                        yield f'{{"error": "Tunnel xato {r.status_code}: {text[:200]!r}"}}\n'.encode()
-                        return
-                    async for chunk in r.aiter_bytes():
-                        if chunk:
-                            yield chunk
-            return StreamingResponse(gen(), media_type="application/x-ndjson")
+    if stream:
 
+        async def gen():
+            try:
+                async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+                    async with client.stream(
+                        "POST", f"{tunnel}/api/generate", json=payload
+                    ) as r:
+                        if r.status_code >= 400:
+                            text = await r.aread()
+                            msg = f"Tunnel xato {r.status_code}: {text[:200].decode('utf-8', 'replace')}"
+                            yield (json.dumps({"error": msg}, ensure_ascii=False) + "\n").encode()
+                            return
+                        async for chunk in r.aiter_bytes():
+                            if chunk:
+                                yield chunk
+            except Exception as exc:
+                yield (json.dumps({"error": f"Tunnel xato: {exc}"[:240]}, ensure_ascii=False) + "\n").encode()
+
+        return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
         r = await client.post(f"{tunnel}/api/generate", json=payload)
-        if r.status_code >= 400:
-            raise HTTPException(status_code=502, detail=f"Tunnel xato ({r.status_code}): {r.text[:300]}")
-        return r.json()
+    if r.status_code >= 400:
+        raise HTTPException(
+            status_code=502, detail=f"Tunnel xato ({r.status_code}): {r.text[:300]}"
+        )
+    return r.json()
 
 
 async def call_local_ollama_generate(payload: dict[str, Any], stream: bool):
+    if stream:
+
+        async def gen():
+            try:
+                async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+                    async with client.stream(
+                        "POST", f"{OLLAMA_URL}/api/generate", json=payload
+                    ) as r:
+                        if r.status_code >= 400:
+                            text = await r.aread()
+                            msg = f"Ollama xato {r.status_code}: {text[:200].decode('utf-8', 'replace')}"
+                            yield (json.dumps({"error": msg}, ensure_ascii=False) + "\n").encode()
+                            return
+                        async for chunk in r.aiter_bytes():
+                            if chunk:
+                                yield chunk
+            except Exception as exc:
+                yield (json.dumps({"error": f"Ollama xato: {exc}"[:240]}, ensure_ascii=False) + "\n").encode()
+
+        return StreamingResponse(gen(), media_type="application/x-ndjson")
+
     async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
-        if stream:
-            async def gen():
-                async with client.stream("POST", f"{OLLAMA_URL}/api/generate", json=payload) as r:
-                    if r.status_code >= 400:
-                        text = await r.aread()
-                        yield f'{{"error": "Ollama xato {r.status_code}: {text[:200]!r}"}}\n'.encode()
-                        return
-                    async for chunk in r.aiter_bytes():
-                        if chunk:
-                            yield chunk
-            return StreamingResponse(gen(), media_type="application/x-ndjson")
-
         r = await client.post(f"{OLLAMA_URL}/api/generate", json=payload)
-        if r.status_code >= 400:
-            raise HTTPException(status_code=502, detail=f"Ollama xato ({r.status_code}): {r.text[:300]}")
-        return r.json()
+    if r.status_code >= 400:
+        raise HTTPException(
+            status_code=502, detail=f"Ollama xato ({r.status_code}): {r.text[:300]}"
+        )
+    return r.json()
 
 
-# =========================
-# ENDPOINTLAR
-# =========================
+def _refund_ticket_by_id(ticket_id: int) -> None:
+    if not DB_DRIVER_AVAILABLE:
+        return
+    db = SessionLocal()
+    try:
+        row = db.query(UsageTicket).filter(UsageTicket.id == ticket_id).first()
+        if row:
+            _refund_usage_ticket(db, row)
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
+
+
+def _refundable_stream(response: StreamingResponse, ticket_id: int) -> StreamingResponse:
+    async def gen():
+        refund_needed = False
+        produced_content = False
+        try:
+            async for chunk in response.body_iterator:
+                if isinstance(chunk, str):
+                    chunk = chunk.encode("utf-8")
+                text = chunk.decode("utf-8", "replace") if chunk else ""
+                if not produced_content and '"error"' in text and '"response"' not in text:
+                    refund_needed = True
+                elif '"response"' in text and not re.search(r'"response"\s*:\s*""', text):
+                    produced_content = True
+                yield chunk
+        except Exception:
+            if not produced_content:
+                refund_needed = True
+            raise
+        finally:
+            if refund_needed:
+                _refund_ticket_by_id(ticket_id)
+
+    return StreamingResponse(
+        gen(),
+        status_code=response.status_code,
+        media_type=response.media_type,
+        headers=dict(response.headers),
+    )
+
+
+class GenerateRequest(BaseModel):
+    model: str = "Neon 1.1"
+    tier: str | None = None
+    prompt: str
+    system: str = ""
+    stream: bool = False
+    options: dict[str, Any] | None = None
+    usage_ticket: str | None = None
+
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+
+class ChatRequest(BaseModel):
+    prompt: str | None = None
+    messages: list[ChatMessage] | None = None
+    system: str = ""
+    stream: bool = False
+    model: str | None = None
+    tier: str | None = None
+    usage_ticket: str | None = None
+
+
+class AdminLoginPayload(BaseModel):
+    password: str = ""
+    pin: str = ""
+
+
+class SpendRequest(BaseModel):
+    model: str = "chat"
+    resolved_model: str | None = None
+    effort: str = "Medium"
+    video_quality: str = ""
+    image_quality: str = ""
+
+
+class RedeemRequest(BaseModel):
+    code: str
+
+
+class SupportPublicRequest(BaseModel):
+    category: str = "Murojaat"
+    contact: str = ""
+    message: str
+    plan: str = ""
+
+
+class AdminGrantRequest(BaseModel):
+    plan_key: str
+    target_email: str = ""
+
+
+class AdminTicketStatusRequest(BaseModel):
+    status: str
+
+
+class BillingConfigRequest(BaseModel):
+    plus_price: str
+    ultra_price: str
+    card_number: str
+
+
+class TelegramStartRequest(BaseModel):
+    plan_key: str
+
+
+class TelegramPaymentRequest(BaseModel):
+    token: str
+    action: str = "approve"
+    telegram_chat_id: str = ""
+
+
+class CliActivateRequest(BaseModel):
+    code: str
+    device_id: str
+
+
+class CliVerifyRequest(BaseModel):
+    license_key: str
+    device_id: str
+
+
+class ChatSyncItem(BaseModel):
+    client_chat_id: str
+    title: str = "Yangi suhbat"
+    folder: str = "Umumiy"
+    pinned: bool = False
+    messages: list[dict[str, Any]] = []
+
+
+_admin_failures: dict[str, dict[str, float]] = {}
+ADMIN_MAX_FAILURES = 5
+ADMIN_LOCK_SECONDS = 300
+
+
+def _admin_lock_remaining(ip: str) -> int:
+    rec = _admin_failures.get(ip)
+    if not rec:
+        return 0
+    now = time.time()
+    if rec.get("locked_until", 0) > now:
+        return int(rec["locked_until"] - now) + 1
+    if rec.get("locked_until", 0):
+        _admin_failures.pop(ip, None)
+    return 0
+
+
+def _record_admin_failure(ip: str) -> None:
+    now = time.time()
+    rec = _admin_failures.get(ip, {"count": 0.0, "locked_until": 0.0})
+    if rec.get("locked_until", 0) and rec["locked_until"] <= now:
+        rec = {"count": 0.0, "locked_until": 0.0}
+    rec["count"] = rec.get("count", 0.0) + 1
+    if rec["count"] >= ADMIN_MAX_FAILURES:
+        rec["locked_until"] = now + ADMIN_LOCK_SECONDS
+        rec["count"] = 0.0
+    _admin_failures[ip] = rec
+
+
+def _billing_dict(db: Session | None) -> dict[str, str]:  # type: ignore[valid-type]
+    defaults = {
+        "plus_price": os.environ.get("PRICE_PLUS", "Narxi keyinroq belgilanadi"),
+        "ultra_price": os.environ.get("PRICE_ULTRA", "Narxi keyinroq belgilanadi"),
+        "card_number": os.environ.get(
+            "CARD_NUMBER", "8600 0000 0000 0000 (Ism Familiya)"
+        ),
+        "telegram_bot_username": TELEGRAM_BOT_USERNAME,
+    }
+    if db is not None and DB_DRIVER_AVAILABLE:
+        row = db.query(BillingSettings).first()
+        if row:
+            return {
+                "plus_price": row.plus_price,
+                "ultra_price": row.ultra_price,
+                "card_number": row.card_number,
+                "telegram_bot_username": TELEGRAM_BOT_USERNAME,
+            }
+    return defaults
+
+
 @app.get("/")
 async def root():
     return FileResponse(resolve_html_path())
@@ -454,6 +1428,24 @@ async def root():
 @app.head("/")
 async def head_root():
     return FileResponse(resolve_html_path())
+
+
+@app.get("/viero_cli.py")
+async def download_cli(request: Request, db: Session = Depends(get_db)):
+    check_rate(request)
+    if not ALLOW_ANONYMOUS_GENERATE:
+        user = get_current_user(request, db)
+        rank = PLAN_TIER_RANK.get(canonical_plan(user.plan_key), 0)
+        if rank < PLAN_TIER_RANK["plus"]:
+            raise HTTPException(
+                status_code=403,
+                detail="viero_cli.py faqat Max va Ultra tariflarida yuklanadi",
+            )
+    candidates = [Path(__file__).with_name("viero_cli.py"), Path("/app/viero_cli.py")]
+    for p in candidates:
+        if p.is_file():
+            return FileResponse(p, media_type="text/x-python", filename="viero_cli.py")
+    raise HTTPException(status_code=404, detail="viero_cli.py topilmadi")
 
 
 @app.get("/health")
@@ -473,23 +1465,15 @@ async def health():
 
     return {
         "status": "ok" if (ollama_ok or USE_GITHUB_TUNNEL) else "degraded",
-        "tier": TIER,
         "ollama": ollama_ok,
-        "ollama_url": OLLAMA_URL,
-        "ollama_error": ollama_err or None,
-        "use_github_tunnel": USE_GITHUB_TUNNEL,
-        "models": {k: v["ollama"] for k, v in MODELS.items()},
-        "installed_tags": tags,
-        "limits": {
-            "num_ctx": DEFAULT_NUM_CTX,
-            "num_predict": DEFAULT_NUM_PREDICT,
-        },
+        "db": DB_DRIVER_AVAILABLE,
         "timestamp": int(time.time()),
     }
 
 
 @app.get("/api/models")
-async def api_models():
+async def api_models(request: Request):
+    check_rate(request)
     tags: list[str] = []
     try:
         async with httpx.AsyncClient(timeout=4.0) as client:
@@ -501,25 +1485,21 @@ async def api_models():
 
     result = []
     for m in MODELS.values():
-        tunnel = await get_tunnel_url(m)
-        result.append({
-            "id": m["id"],
-            "name": m["name"],
-            "tier": m["tier"],
-            "tier_label": m["tier_label"],
-            "ollama_model": m["ollama"],
-            "url_file": m["url_file"],
-            "tunnel_url": tunnel,
-            "installed_local": any(t == m["ollama"] or t.startswith(m["ollama"] + ":") for t in tags),
-            "available": bool(tunnel) or any(t == m["ollama"] or t.startswith(m["ollama"] + ":") for t in tags),
-        })
+        installed = any(
+            t == m["ollama"] or t.startswith(m["ollama"] + ":") for t in tags
+        )
+        result.append(
+            {
+                "id": m["id"],
+                "name": m["name"],
+                "tier": m["tier"],
+                "tier_label": m["tier_label"],
+                "installed_local": installed,
+                "available": bool(installed) or USE_GITHUB_TUNNEL,
+            }
+        )
 
-    return {
-        "models": result,
-        "ollama_url": OLLAMA_URL,
-        "use_github_tunnel": USE_GITHUB_TUNNEL,
-        "installed_tags": tags,
-    }
+    return {"models": result}
 
 
 @app.get("/api/tags")
@@ -534,149 +1514,935 @@ async def api_tags(request: Request):
         raise HTTPException(status_code=503, detail=f"Ollama tags olinmadi: {e}")
 
 
-@app.post("/api/generate")
-async def api_generate(req: GenerateRequest, request: Request):
+async def _generate_impl(
+    req: GenerateRequest, request: Request
+) -> dict[str, Any] | StreamingResponse:
     check_rate(request)
-    model_info = resolve_model_info(req.model, req.tier)
+    prompt_text = (req.prompt or "").strip()
+    system_text = (req.system or "").strip()
+    if not prompt_text:
+        raise HTTPException(status_code=400, detail="Prompt bo'sh bo'lishi mumkin emas")
+    if len(prompt_text) > 20000:
+        raise HTTPException(status_code=413, detail="Prompt juda uzun (maksimum 20000 belgi)")
+    if len(system_text) > 8000:
+        raise HTTPException(status_code=413, detail="System matni juda uzun")
+    db = SessionLocal() if (DB_DRIVER_AVAILABLE and not ALLOW_ANONYMOUS_GENERATE) else None
+    ticket_row = None
+    try:
+        model_info = resolve_model_info(req.model, req.tier)
+        if not ALLOW_ANONYMOUS_GENERATE:
+            if db is None:
+                raise HTTPException(status_code=503, detail="DB sozlanmagan")
+            user = await run_in_threadpool(get_current_user, request, db)
+            ensure_model_tier_allowed(user, model_info)
+            raw_ticket = request.headers.get("x-usage-ticket") or req.usage_ticket
+            ticket_row = _consume_usage_ticket(db, user, raw_ticket, model_info["id"])
 
-    payload = build_fast_payload(
-        model_info=model_info,
-        prompt=req.prompt,
-        system=req.system,
-        stream=req.stream,
-        extra_options=req.options,
-    )
+        payload = build_fast_payload(
+            model_info=model_info,
+            prompt=prompt_text,
+            system=system_text,
+            stream=req.stream,
+            extra_options=req.options,
+        )
 
-    tunnel = await get_tunnel_url(model_info)
-    if tunnel:
+        tunnel = await get_tunnel_url(model_info)
+        tunnel_err = ""
+        if tunnel:
+            try:
+                data = await call_tunnel_generate(tunnel, payload, req.stream)
+                if isinstance(data, StreamingResponse):
+                    return (
+                        _refundable_stream(data, ticket_row.id)
+                        if ticket_row is not None else data
+                    )
+                return {
+                    "model": model_info["name"],
+                    "model_id": model_info["id"],
+                    "tier": model_info["tier"],
+                    "ollama_model": model_info["ollama"],
+                    "response": sanitize_model_response(
+                        model_info, data.get("response", "")
+                    ),
+                    "done": data.get("done", True),
+                    "source": "github_tunnel",
+                }
+            except HTTPException as e:
+                tunnel_err = e.detail
+            except Exception as e:
+                tunnel_err = str(e)
+
         try:
-            data = await call_tunnel_generate(tunnel, payload, req.stream)
+            data = await call_local_ollama_generate(payload, req.stream)
             if isinstance(data, StreamingResponse):
-                return data
+                return (
+                    _refundable_stream(data, ticket_row.id)
+                    if ticket_row is not None else data
+                )
             return {
                 "model": model_info["name"],
                 "model_id": model_info["id"],
                 "tier": model_info["tier"],
                 "ollama_model": model_info["ollama"],
-                "response": sanitize_model_response(model_info, data.get("response", "")),
+                "response": sanitize_model_response(
+                    model_info, data.get("response", "")
+                ),
                 "done": data.get("done", True),
-                "source": "github_tunnel",
+                "source": "local_ollama",
             }
-        except HTTPException as e:
-            tunnel_err = e.detail
+        except HTTPException:
+            raise
+        except httpx.TimeoutException:
+            raise HTTPException(
+                status_code=504,
+                detail=f"{model_info['name']} javob vaqti tugadi ({LLM_TIMEOUT}s)",
+            )
         except Exception as e:
-            tunnel_err = str(e)
-    else:
-        tunnel_err = ""
-
-    try:
-        data = await call_local_ollama_generate(payload, req.stream)
-        if isinstance(data, StreamingResponse):
-            return data
-        return {
-            "model": model_info["name"],
-            "model_id": model_info["id"],
-            "tier": model_info["tier"],
-            "ollama_model": model_info["ollama"],
-            "response": sanitize_model_response(model_info, data.get("response", "")),
-            "done": data.get("done", True),
-            "source": "local_ollama",
-        }
-    except HTTPException:
+            msg = f"Model bilan aloqa yo'q ({OLLAMA_URL}): {e}"
+            if tunnel_err:
+                msg += f" | Tunnel xatosi: {tunnel_err}"
+            raise HTTPException(status_code=503, detail=msg)
+    except Exception:
+        if db is not None and ticket_row is not None:
+            try:
+                _refund_usage_ticket(db, ticket_row)
+            except Exception:
+                db.rollback()
         raise
-    except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail=f"{model_info['name']} javob vaqti tugadi ({LLM_TIMEOUT}s)")
-    except Exception as e:
-        msg = f"Model bilan aloqa yo'q ({OLLAMA_URL}): {e}"
-        if tunnel_err:
-            msg += f" | Tunnel xatosi: {tunnel_err}"
-        raise HTTPException(status_code=503, detail=msg)
+    finally:
+        if db is not None:
+            db.close()
+
+
+@app.post("/api/generate")
+async def api_generate(req: GenerateRequest, request: Request):
+    return await _generate_impl(req, request)
 
 
 @app.post("/api/chat")
 async def api_chat(req: ChatRequest, request: Request):
-    prompt = req.prompt
-    if not prompt and req.messages:
-        user_msgs = [m.content for m in req.messages if m.role == "user"]
-        prompt = user_msgs[-1] if user_msgs else req.messages[-1].content
-        sys_msgs = [m.content for m in req.messages if m.role == "system"]
-        if sys_msgs and not req.system:
-            req.system = "\n".join(sys_msgs)
+    prompt = (req.prompt or "").strip()
+    system = (req.system or "").strip()
+    if len(prompt) > 20000:
+        raise HTTPException(status_code=413, detail="Prompt juda uzun (maksimum 20000 belgi)")
+    history: list[tuple[str, str]] = []
+    for msg in (req.messages or [])[-24:]:
+        role = (msg.role or "").strip().lower()
+        content = (msg.content or "").strip()
+        if not content:
+            continue
+        if role == "system":
+            if content not in system:
+                system = (system + "\n" + content).strip()
+            continue
+        if role not in {"user", "assistant"}:
+            role = "user"
+        history.append((role, content[:4000]))
+    if len(system) > 8000:
+        system = system[-8000:]
+
+    if prompt:
+        if history and history[-1][0] == "user" and history[-1][1] == prompt[:4000]:
+            history.pop()
+    elif history:
+        for idx in range(len(history) - 1, -1, -1):
+            if history[idx][0] == "user":
+                prompt = history[idx][1]
+                history.pop(idx)
+                break
+        if not prompt and history:
+            prompt = history.pop()[1]
 
     if not prompt:
         raise HTTPException(status_code=400, detail="Prompt yoki messages kerak")
 
+    serialized = prompt
+    if history:
+        lines = []
+        for role, content in history[-12:]:
+            label = "Foydalanuvchi" if role == "user" else "Yordamchi"
+            lines.append(f"{label}: {content}")
+        serialized = (
+            "Quyida oldingi suhbat tarixi berilgan. Undagi kontekstni hisobga olib, "
+            "joriy so'rovga javob ber.\n\n"
+            + "\n".join(lines)
+            + "\n\nJoriy so'rov:\n"
+            + prompt
+        )
+    if len(serialized) > 24000:
+        serialized = serialized[-24000:]
+
     gen_req = GenerateRequest(
         model=req.model or "Neon 1.1",
         tier=req.tier,
-        prompt=prompt,
-        system=req.system or "",
+        prompt=serialized,
+        system=system,
         stream=req.stream,
+        usage_ticket=req.usage_ticket,
     )
-    return await api_generate(gen_req, request)
+    return await _generate_impl(gen_req, request)
 
 
-# =========================
-# ADMIN & BILLING
-# =========================
-@app.post("/api/admin/login")
-@app.post("/admin/login")
-async def admin_login(payload: AdminLoginPayload, request: Request):
-    host = host_from_request(request)
-    if host not in ADMIN_HOSTS:
-        raise HTTPException(status_code=403, detail="Admin host ruxsat etilmagan")
-
-    entered = (payload.password or payload.pin or "").strip()
-    if not entered:
-        raise HTTPException(status_code=400, detail="Parol kiritilmadi")
-
-    env_pin = os.environ.get("VIERO_ADMIN_PIN", "").strip()
-    if env_pin and hmac.compare_digest(entered, env_pin):
-        token = sign_token(f"admin:{int(time.time()) + 3600}")
-        return {"ok": True, "token": token, "expires_in": 3600}
-
-    stored_hash = os.environ.get("ADMIN_PASSWORD_HASH", "").strip()
-    if stored_hash and verify_password(entered, stored_hash):
-        token = sign_token(f"admin:{int(time.time()) + 3600}")
-        return {"ok": True, "token": token, "expires_in": 3600}
-
-    raise HTTPException(status_code=401, detail="Noto'g'ri parol")
+@app.get("/api/me")
+async def api_me(user: User = Depends(get_current_user)):  # type: ignore[valid-type]
+    plan = PLANS[canonical_plan(user.plan_key)]
+    return {
+        "ok": True,
+        "email": user.email,
+        "full_name": user.full_name,
+        "plan_key": canonical_plan(user.plan_key),
+        "plan_name": plan["name"],
+        "tokens": user.tokens,
+        "plan_expires_at": iso_utc(user.plan_expires_at),
+        "last_daily_bonus_date": user.last_daily_bonus_date or "",
+    }
 
 
-@app.get("/admin/verify")
-@app.get("/api/admin/verify")
-async def admin_verify(request: Request, token: str = ""):
-    host = host_from_request(request)
-    if host not in ADMIN_HOSTS:
-        raise HTTPException(status_code=403, detail="Admin host ruxsat etilmagan")
+@app.post("/api/tokens/spend")
+async def api_tokens_spend(
+    req: SpendRequest,
+    request: Request,
+    user: User = Depends(get_current_user),  # type: ignore[valid-type]
+    db: Session = Depends(get_db),
+):
+    check_rate(request)
+    resolved = (req.resolved_model or req.model or "chat").strip().lower()
+    required_rank = required_tier_for_spend_model(resolved)
+    if required_rank is not None:
+        current_rank = PLAN_TIER_RANK.get(canonical_plan(user.plan_key), 0)
+        if current_rank < required_rank:
+            required_label = {0: "Standart", 1: "Max", 2: "Ultra"}[required_rank]
+            raise HTTPException(
+                status_code=403,
+                detail=f"{resolved.title()} uchun kamida {required_label} tarifi kerak",
+            )
+    cost = token_cost_for(
+        user.plan_key,
+        resolved,
+        req.effort,
+        req.video_quality,
+        req.image_quality,
+    )
+    if user.tokens < cost:
+        raise HTTPException(status_code=402, detail="Token balansingiz yetarli emas")
+    debited = (
+        db.query(User)
+        .filter(User.id == user.id, User.tokens >= cost)
+        .update({User.tokens: User.tokens - cost}, synchronize_session=False)
+    )
+    if debited != 1:
+        db.rollback()
+        raise HTTPException(status_code=402, detail="Token balansingiz yetarli emas")
+    db.refresh(user)
+    db.add(
+        TokenUsageLog(
+            user_id=user.id,
+            model_name=(resolved or "chat").upper()[:64],
+            cost=cost,
+            remaining_tokens=user.tokens,
+        )
+    )
+    ticket = _issue_usage_ticket(db, user, resolved, cost)
+    return {
+        "ok": True,
+        "cost": cost,
+        "tokens": user.tokens,
+        "usage_ticket": ticket,
+        "model": resolved,
+    }
 
-    if not token:
-        auth = request.headers.get("authorization", "")
-        if auth.lower().startswith("bearer "):
-            token = auth[7:].strip()
 
-    if not token or not verify_token(token):
-        raise HTTPException(status_code=401, detail="Token yaroqsiz yoki muddati tugagan")
+@app.post("/api/plans/daily-bonus")
+async def api_daily_bonus(
+    request: Request,
+    user: User = Depends(get_current_user),  # type: ignore[valid-type]
+    db: Session = Depends(get_db),
+):
+    check_rate(request)
+    today = utcnow().strftime("%Y-%m-%d")
+    if (user.last_daily_bonus_date or "") == today:
+        raise HTTPException(status_code=400, detail="Bugungi kunlik bonus allaqachon olingan")
+    plan_key = canonical_plan(user.plan_key)
+    bonus = PLANS[plan_key]["daily_bonus"]
+    claimed = (
+        db.query(User)
+        .filter(
+            User.id == user.id,
+            or_(
+                User.last_daily_bonus_date != today,
+                User.last_daily_bonus_date.is_(None),
+            ),
+        )
+        .update(
+            {
+                User.tokens: User.tokens + bonus,
+                User.last_daily_bonus_date: today,
+            },
+            synchronize_session=False,
+        )
+    )
+    if claimed != 1:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Bugungi kunlik bonus allaqachon olingan")
+    db.refresh(user)
+    db.add(
+        TokenUsageLog(
+            user_id=user.id,
+            model_name="KUNLIK BONUS",
+            cost=0,
+            remaining_tokens=user.tokens,
+        )
+    )
+    db.commit()
+    return {"ok": True, "bonus": bonus, "tokens": user.tokens, "date": today}
 
-    return {"valid": True}
+
+@app.post("/api/codes/redeem")
+@app.post("/api/plans/redeem")
+async def redeem_code(
+    body: RedeemRequest,
+    request: Request,
+    user: User = Depends(get_current_user),  # type: ignore[valid-type]
+    db: Session = Depends(get_db),
+):
+    check_rate(request)
+    code_str = (body.code or "").strip().upper()
+    if len(code_str) < 6 or len(code_str) > 64:
+        raise HTTPException(status_code=400, detail="Aktivatsiya kodi noto'g'ri")
+    record = db.query(ActivationCode).filter(ActivationCode.code == code_str).first()
+    if not record:
+        raise HTTPException(status_code=400, detail="Aktivatsiya kodi noto'g'ri")
+    if record.used:
+        raise HTTPException(
+            status_code=400, detail="Bu aktivatsiya kodi allaqachon ishlatilgan"
+        )
+    plan_key = canonical_plan(record.plan_key)
+    current_key = canonical_plan(user.plan_key)
+    if PLAN_TIER_RANK.get(current_key, 0) > PLAN_TIER_RANK.get(plan_key, 0) and _active_plan_expiry(user):
+        raise HTTPException(
+            status_code=409,
+            detail="Faol tarifdan pastroq tarifga o'tib bo'lmaydi. Avval amaldagi tarif tugashini kuting.",
+        )
+    claimed = (
+        db.query(ActivationCode)
+        .filter(ActivationCode.id == record.id, ActivationCode.used.is_(False))
+        .update(
+            {ActivationCode.used: True, ActivationCode.used_by_email: user.email},
+            synchronize_session=False,
+        )
+    )
+    if claimed != 1:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Bu aktivatsiya kodi allaqachon ishlatilgan")
+    applied_key = _apply_plan_grant(user, plan_key)
+    db.commit()
+    db.refresh(user)
+    return {
+        "ok": True,
+        "plan_key": applied_key,
+        "plan_name": PLANS[applied_key]["name"],
+        "tokens": user.tokens,
+        "plan_expires_at": iso_utc(user.plan_expires_at),
+    }
+
+
+@app.post("/api/support/public")
+async def create_support_ticket(
+    body: SupportPublicRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    _require_db()
+    check_rate(request)
+    message = (body.message or "").strip()
+    category = (body.category or "Murojaat").strip()[:64]
+    contact = (body.contact or "").strip()[:120]
+    if len(message) < 5 or len(message) > 2000:
+        raise HTTPException(
+            status_code=400,
+            detail="Murojaat matni 5 dan 2000 belgigacha bo'lishi kerak",
+        )
+    user = await run_in_threadpool(get_optional_user, request, db)
+    plan_value = (
+        PLANS[canonical_plan(user.plan_key)]["name"]
+        if user
+        else (body.plan or "Standart").strip()[:32]
+    )
+    ticket_code = ""
+    for _ in range(12):
+        candidate = f"#VR-{secrets.randbelow(9000) + 1000}"
+        if not db.query(SupportTicket).filter(SupportTicket.ticket_code == candidate).first():
+            ticket_code = candidate
+            break
+    if not ticket_code:
+        ticket_code = f"#VR-{int(time.time()) % 100000}"
+    ticket = SupportTicket(
+        ticket_code=ticket_code,
+        user_id=user.id if user else None,
+        category=category or "Murojaat",
+        contact=contact or (user.email if user else "Mehmon"),
+        message=message,
+        plan_name=plan_value,
+        status="Yuborildi",
+    )
+    db.add(ticket)
+    db.commit()
+    return {"ok": True, "ticket_code": ticket_code, "status": ticket.status}
+
+
+@app.get("/api/support/tickets")
+async def list_my_tickets(
+    user: User = Depends(get_current_user),  # type: ignore[valid-type]
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(SupportTicket)
+        .filter(SupportTicket.user_id == user.id)
+        .order_by(SupportTicket.id.desc())
+        .limit(30)
+        .all()
+    )
+    return [
+        {
+            "id": r.ticket_code,
+            "category": r.category,
+            "contact": r.contact,
+            "message": r.message,
+            "plan": r.plan_name,
+            "status": r.status,
+            "created_at": iso_utc(r.created_at),
+        }
+        for r in rows
+    ]
 
 
 @app.get("/api/billing-config")
 @app.get("/admin/billing-config")
 async def billing_config(request: Request):
     check_rate(request)
+    db = SessionLocal() if DB_DRIVER_AVAILABLE else None
+    try:
+        data = _billing_dict(db)
+    finally:
+        if db is not None:
+            db.close()
     return {
-        "card_number": os.environ.get("CARD_NUMBER", "8600 0000 0000 0000 (Ism Familiya)"),
-        "price_plus": os.environ.get("PRICE_PLUS", "49 000 so'm"),
-        "price_ultra": os.environ.get("PRICE_ULTRA", "149 000 so'm"),
+        **data,
         "admin_site_url": os.environ.get("ADMIN_SITE_URL", "https://admin.viero.uz"),
         "bot_token_set": bool(os.environ.get("BOT_TOKEN")),
     }
 
 
+@app.post("/api/telegram/start-link")
+async def telegram_start_link(
+    body: TelegramStartRequest,
+    request: Request,
+    user: User = Depends(get_current_user),  # type: ignore[valid-type]
+    db: Session = Depends(get_db),
+):
+    check_rate(request)
+    plan_key = canonical_plan(body.plan_key)
+    if plan_key not in {"plus", "ultra"}:
+        raise HTTPException(status_code=400, detail="Faqat Max yoki Ultra tarifini olish mumkin")
+    if not TELEGRAM_BOT_USERNAME:
+        raise HTTPException(
+            status_code=503,
+            detail="Telegram bot username sozlanmagan (TELEGRAM_BOT_USERNAME)",
+        )
+    token = secrets.token_urlsafe(18)
+    db.add(TelegramLinkToken(token=token, user_id=user.id, plan_key=plan_key))
+    db.commit()
+    return {
+        "ok": True,
+        "token": token,
+        "plan_key": plan_key,
+        "plan_name": PLANS[plan_key]["name"],
+        "bot_username": TELEGRAM_BOT_USERNAME,
+        "url": f"https://t.me/{TELEGRAM_BOT_USERNAME}?start=buy_{token}",
+    }
+
+
+@app.get("/api/telegram/link/{token}")
+async def telegram_link_info(token: str, request: Request, db: Session = Depends(get_db)):
+    _require_db()
+    _require_bot_secret(request)
+    row = db.query(TelegramLinkToken).filter(TelegramLinkToken.token == token).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Havola topilmadi")
+    status_value = row.status
+    if status_value == "pending" and _telegram_link_expired(row):
+        status_value = "expired"
+    return {
+        "ok": True,
+        "token": row.token,
+        "plan_key": canonical_plan(row.plan_key),
+        "plan_name": plan_name(row.plan_key),
+        "status": status_value,
+    }
+
+
+@app.post("/api/telegram/payment-approved")
+async def telegram_payment_approved(
+    body: TelegramPaymentRequest, request: Request, db: Session = Depends(get_db)
+):
+    _require_db()
+    _require_bot_secret(request)
+    action = (body.action or "approve").strip().lower()
+    if action not in {"approve", "reject"}:
+        raise HTTPException(status_code=400, detail="Noto'g'ri action")
+    row = db.query(TelegramLinkToken).filter(TelegramLinkToken.token == body.token).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="To'lov sessiyasi topilmadi")
+    if row.status == "pending" and _telegram_link_expired(row):
+        db.query(TelegramLinkToken).filter(
+            TelegramLinkToken.id == row.id,
+            TelegramLinkToken.status == "pending",
+        ).update({TelegramLinkToken.status: "expired"}, synchronize_session=False)
+        db.commit()
+        row.status = "expired"
+    plan_key = canonical_plan(row.plan_key)
+    if action == "reject":
+        if row.status == "approved":
+            raise HTTPException(status_code=409, detail="Bu to'lov allaqachon tasdiqlangan")
+        if row.status == "pending":
+            rejected = (
+                db.query(TelegramLinkToken)
+                .filter(TelegramLinkToken.id == row.id, TelegramLinkToken.status == "pending")
+                .update(
+                    {
+                        TelegramLinkToken.status: "rejected",
+                        TelegramLinkToken.telegram_chat_id: str(body.telegram_chat_id or "")[:64],
+                    },
+                    synchronize_session=False,
+                )
+            )
+            if rejected == 1:
+                db.commit()
+            else:
+                db.rollback()
+                fresh = db.query(TelegramLinkToken).filter(TelegramLinkToken.id == row.id).first()
+                if fresh and fresh.status == "approved":
+                    raise HTTPException(status_code=409, detail="Bu to'lov allaqachon tasdiqlangan")
+        else:
+            db.refresh(row)
+        if row.status == "approved":
+            raise HTTPException(status_code=409, detail="Bu to'lov allaqachon tasdiqlangan")
+        return {"ok": True, "status": "rejected", "plan_key": plan_key}
+
+    if row.status == "approved":
+        return {
+            "ok": True,
+            "status": "approved",
+            "plan_key": plan_key,
+            "plan_name": PLANS[plan_key]["name"],
+            "already": True,
+        }
+    if row.status != "pending":
+        raise HTTPException(status_code=409, detail="Bu to'lov allaqachon rad etilgan yoki yopilgan")
+
+    approved = (
+        db.query(TelegramLinkToken)
+        .filter(TelegramLinkToken.id == row.id, TelegramLinkToken.status == "pending")
+        .update(
+            {
+                TelegramLinkToken.status: "approved",
+                TelegramLinkToken.telegram_chat_id: str(body.telegram_chat_id or "")[:64],
+                TelegramLinkToken.approved_at: utcnow(),
+            },
+            synchronize_session=False,
+        )
+    )
+    if approved != 1:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="To'lov holati o'zgargan, qayta tekshiring")
+    user = db.query(User).filter(User.id == row.user_id).first()
+    if not user:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Foydalanuvchi topilmadi")
+    applied_key = _apply_plan_grant(user, plan_key)
+    db.commit()
+    db.refresh(user)
+    return {
+        "ok": True,
+        "status": "approved",
+        "plan_key": applied_key,
+        "plan_name": PLANS[applied_key]["name"],
+        "tokens": user.tokens,
+        "email": user.email,
+    }
+
+
+@app.post("/api/cli/activate")
+async def cli_activate(body: CliActivateRequest, request: Request, db: Session = Depends(get_db)):
+    _require_db()
+    check_rate(request)
+    code_str = (body.code or "").strip().upper()
+    device_id = (body.device_id or "").strip()
+    if len(device_id) < 6:
+        raise HTTPException(status_code=400, detail="device_id noto'g'ri")
+    record = db.query(ActivationCode).filter(ActivationCode.code == code_str).first()
+    if not record:
+        raise HTTPException(status_code=400, detail="Aktivatsiya kodi noto'g'ri")
+    if record.used:
+        raise HTTPException(status_code=400, detail="Kod allaqachon ishlatilgan")
+    plan_key = canonical_plan(record.plan_key)
+    if plan_key not in {"plus", "ultra"}:
+        raise HTTPException(status_code=403, detail="Viero CLI faqat Max va Ultra uchun")
+    device_hash = _hash_value(device_id)
+    claimed = (
+        db.query(ActivationCode)
+        .filter(ActivationCode.id == record.id, ActivationCode.used.is_(False))
+        .update(
+            {
+                ActivationCode.used: True,
+                ActivationCode.used_by_email: f"cli:{device_hash[:24]}",
+            },
+            synchronize_session=False,
+        )
+    )
+    if claimed != 1:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Kod allaqachon ishlatilgan")
+    expires = utcnow() + timedelta(days=30)
+    license_key = f"VL-{secrets.token_hex(24).upper()}"
+    db.add(
+        CliLicense(
+            license_key=license_key,
+            device_id_hash=device_hash,
+            plan_key=plan_key,
+            expires_at=expires,
+        )
+    )
+    db.commit()
+    return {
+        "ok": True,
+        "license_key": license_key,
+        "plan_key": plan_key,
+        "plan_name": PLANS[plan_key]["name"],
+        "expires_at": iso_utc(expires),
+    }
+
+
+@app.post("/api/cli/verify")
+async def cli_verify(body: CliVerifyRequest, request: Request, db: Session = Depends(get_db)):
+    _require_db()
+    check_rate(request)
+    license_key = (body.license_key or "").strip()
+    device_id = (body.device_id or "").strip()
+    row = db.query(CliLicense).filter(CliLicense.license_key == license_key).first()
+    if not row:
+        raise HTTPException(status_code=401, detail="Litsenziya topilmadi")
+    if row.device_id_hash != _hash_value(device_id):
+        raise HTTPException(status_code=401, detail="Litsenziya boshqa qurilmaga bog'langan")
+    now = utcnow()
+    expires = row.expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires <= now:
+        raise HTTPException(status_code=401, detail="Litsenziya muddati tugagan")
+    row.last_seen_at = now
+    db.commit()
+    return {
+        "ok": True,
+        "valid": True,
+        "plan_key": canonical_plan(row.plan_key),
+        "plan_name": plan_name(row.plan_key),
+        "expires_at": iso_utc(row.expires_at),
+    }
+
+
+@app.post("/api/admin/login")
+@app.post("/admin/login")
+async def admin_login(payload: AdminLoginPayload, request: Request):
+    host = host_from_request(request)
+    if host not in ADMIN_HOSTS:
+        raise HTTPException(status_code=403, detail="Admin host ruxsat etilmagan")
+    ip = client_ip(request)
+    wait = _admin_lock_remaining(ip)
+    if wait:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Juda ko'p noto'g'ri urinish. {wait} soniyadan keyin urinib ko'ring.",
+        )
+    entered = (payload.password or payload.pin or "").strip()
+    if not entered:
+        raise HTTPException(status_code=400, detail="Parol kiritilmadi")
+
+    env_pin = os.environ.get("VIERO_ADMIN_PIN", "").strip()
+    if env_pin and hmac.compare_digest(entered, env_pin):
+        _admin_failures.pop(ip, None)
+        token = sign_token(f"admin:{int(time.time()) + 3600}")
+        return {
+            "ok": True,
+            "token": token,
+            "admin_token": token,
+            "expires_in": 3600,
+        }
+
+    stored_hash = os.environ.get("ADMIN_PASSWORD_HASH", "").strip()
+    if stored_hash and verify_password(entered, stored_hash):
+        _admin_failures.pop(ip, None)
+        token = sign_token(f"admin:{int(time.time()) + 3600}")
+        return {
+            "ok": True,
+            "token": token,
+            "admin_token": token,
+            "expires_in": 3600,
+        }
+
+    _record_admin_failure(ip)
+    wait = _admin_lock_remaining(ip)
+    if wait:
+        raise HTTPException(
+            status_code=429,
+            detail=f"5 marta noto'g'ri parol. {wait} soniyadan keyin urinib ko'ring.",
+        )
+    raise HTTPException(status_code=401, detail="Noto'g'ri parol")
+
+
+@app.get("/admin/verify")
+@app.get("/api/admin/verify")
+async def admin_verify(request: Request):
+    host = host_from_request(request)
+    if host not in ADMIN_HOSTS:
+        raise HTTPException(status_code=403, detail="Admin host ruxsat etilmagan")
+    auth = request.headers.get("authorization", "")
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not token or decode_token(token) != "admin":
+        raise HTTPException(
+            status_code=401, detail="Token yaroqsiz yoki muddati tugagan"
+        )
+    return {"ok": True, "valid": True}
+
+
+@app.get("/api/admin/codes")
+async def admin_list_codes(request: Request, db: Session = Depends(get_db)):
+    _require_db()
+    require_admin(request)
+    rows = db.query(ActivationCode).order_by(ActivationCode.id.desc()).limit(100).all()
+    return [
+        {
+            "code": r.code,
+            "plan_key": canonical_plan(r.plan_key),
+            "plan_name": plan_name(r.plan_key),
+            "issued_to": r.issued_to_email or "",
+            "used": bool(r.used),
+            "used_by": r.used_by_email or "",
+            "created_at": iso_utc(r.created_at),
+        }
+        for r in rows
+    ]
+
+
+@app.post("/api/admin/grant-plan")
+async def admin_grant_plan(
+    body: AdminGrantRequest, request: Request, db: Session = Depends(get_db)
+):
+    _require_db()
+    require_admin(request)
+    plan_key = canonical_plan(body.plan_key)
+    prefix = ACTIVATION_PREFIXES[plan_key]
+    code = ""
+    for _ in range(20):
+        candidate = f"{prefix}-2026-{secrets.token_hex(8).upper()}"
+        if not db.query(ActivationCode).filter(ActivationCode.code == candidate).first():
+            code = candidate
+            break
+    if not code:
+        raise HTTPException(status_code=500, detail="Kod yaratib bo'lmadi")
+    db.add(
+        ActivationCode(
+            code=code,
+            plan_key=plan_key,
+            issued_to_email=(body.target_email or "").strip().lower()[:255],
+        )
+    )
+    db.commit()
+    return {"ok": True, "code": code, "plan_name": PLANS[plan_key]["name"]}
+
+
+@app.get("/api/admin/tickets")
+async def admin_list_tickets(request: Request, db: Session = Depends(get_db)):
+    _require_db()
+    require_admin(request)
+    rows = db.query(SupportTicket).order_by(SupportTicket.id.desc()).limit(200).all()
+    return [
+        {
+            "id": r.ticket_code,
+            "category": r.category,
+            "contact": r.contact or "",
+            "message": r.message,
+            "plan": r.plan_name or "Standart",
+            "status": r.status,
+            "created_at": iso_utc(r.created_at),
+        }
+        for r in rows
+    ]
+
+
+@app.patch("/api/admin/tickets/{ticket_code}")
+async def admin_update_ticket(
+    ticket_code: str,
+    body: AdminTicketStatusRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    _require_db()
+    require_admin(request)
+    status_value = (body.status or "").strip()
+    if status_value not in SUPPORT_STATUSES:
+        raise HTTPException(status_code=400, detail="Noto'g'ri status")
+    row = (
+        db.query(SupportTicket)
+        .filter(SupportTicket.ticket_code == ticket_code)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Murojaat topilmadi")
+    row.status = status_value
+    db.commit()
+    return {"ok": True, "id": row.ticket_code, "status": row.status}
+
+
+@app.get("/api/admin/billing-config")
+async def admin_get_billing_config(request: Request):
+    require_admin(request)
+    db = SessionLocal() if DB_DRIVER_AVAILABLE else None
+    try:
+        return _billing_dict(db)
+    finally:
+        if db is not None:
+            db.close()
+
+
+@app.post("/api/admin/billing-config")
+async def admin_update_billing_config(
+    body: BillingConfigRequest, request: Request, db: Session = Depends(get_db)
+):
+    _require_db()
+    require_admin(request)
+    plus_price = (body.plus_price or "").strip()[:120]
+    ultra_price = (body.ultra_price or "").strip()[:120]
+    card_number = (body.card_number or "").strip()[:160]
+    if not plus_price or not ultra_price or len(card_number) < 4:
+        raise HTTPException(status_code=400, detail="Narxlar va karta raqami to'ldirilishi shart")
+    row = db.query(BillingSettings).first()
+    if not row:
+        row = BillingSettings(
+            plus_price=plus_price,
+            ultra_price=ultra_price,
+            card_number=card_number,
+        )
+        db.add(row)
+    else:
+        row.plus_price = plus_price
+        row.ultra_price = ultra_price
+        row.card_number = card_number
+    db.commit()
+    return {
+        "ok": True,
+        "plus_price": row.plus_price,
+        "ultra_price": row.ultra_price,
+        "card_number": row.card_number,
+    }
+
+
+@app.get("/api/chats")
+async def get_chats(
+    request: Request,
+    user: User = Depends(get_current_user),  # type: ignore[valid-type]
+    db: Session = Depends(get_db),
+):
+    check_rate(request)
+    rows = (
+        db.query(ChatRecord)
+        .filter(ChatRecord.user_id == user.id)
+        .order_by(ChatRecord.id.desc())
+        .all()
+    )
+    return [
+        {
+            "client_chat_id": r.client_chat_id,
+            "title": r.title,
+            "folder": r.folder,
+            "pinned": r.pinned,
+            "messages": json.loads(r.messages_json or "[]"),
+        }
+        for r in rows
+    ]
+
+
+@app.post("/api/chats/sync")
+async def sync_chats(
+    items: list[ChatSyncItem],
+    request: Request,
+    user: User = Depends(get_current_user),  # type: ignore[valid-type]
+    db: Session = Depends(get_db),
+):
+    check_rate(request)
+    if len(items) > 50:
+        raise HTTPException(status_code=413, detail="Bir martada 50 tadan ko'p chat sinxronlanmaydi")
+    for item in items:
+        client_chat_id = (item.client_chat_id or "").strip()[:64]
+        if not client_chat_id:
+            raise HTTPException(status_code=400, detail="client_chat_id bo'sh")
+        title = (item.title or "Yangi suhbat").strip()[:120] or "Yangi suhbat"
+        folder = (item.folder or "Umumiy").strip()[:32] or "Umumiy"
+        payload_json = json.dumps(item.messages[:200], ensure_ascii=False)
+        if len(payload_json) > 400_000:
+            raise HTTPException(status_code=413, detail="Chat xabarlari hajmi juda katta")
+        existing = (
+            db.query(ChatRecord)
+            .filter(
+                ChatRecord.user_id == user.id,
+                ChatRecord.client_chat_id == client_chat_id,
+            )
+            .first()
+        )
+        if existing:
+            existing.title = title
+            existing.folder = folder
+            existing.pinned = bool(item.pinned)
+            existing.messages_json = payload_json
+        else:
+            db.add(
+                ChatRecord(
+                    user_id=user.id,
+                    client_chat_id=client_chat_id,
+                    title=title,
+                    folder=folder,
+                    pinned=bool(item.pinned),
+                    messages_json=payload_json,
+                )
+            )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Chat sinxronlashda konflikt, qayta urinib ko'ring")
+    return {"ok": True, "synced": len(items)}
+
+
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
-    return JSONResponse(status_code=exc.status_code, content={"ok": False, "error": exc.detail})
+    message = exc.detail if isinstance(exc.detail, str) else "Xato"
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"ok": False, "error": message, "detail": message},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={
+            "ok": False,
+            "error": "So'rov ma'lumotlari noto'g'ri",
+            "detail": "So'rov ma'lumotlari noto'g'ri",
+            "errors": exc.errors(),
+        },
+    )
 
 
 if __name__ == "__main__":
