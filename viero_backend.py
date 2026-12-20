@@ -431,6 +431,12 @@ def check_rate(request: Request) -> None:
         stale_before = now - max(RATE_WINDOW * 5, 300)
         for key in [k for k, v in _rate.items() if not v or v[-1] < stale_before]:
             _rate.pop(key, None)
+        if len(_rate) > 2048:
+            oldest = sorted(
+                _rate.items(), key=lambda kv: kv[1][-1] if kv[1] else 0.0
+            )
+            for key, _ in oldest[: len(_rate) - 2048]:
+                _rate.pop(key, None)
         if len(_admin_failures) > 2048:
             for key, rec in list(_admin_failures.items()):
                 if rec.get("locked_until", 0) and rec["locked_until"] < now - 300:
@@ -1434,7 +1440,7 @@ async def head_root():
 async def download_cli(request: Request, db: Session = Depends(get_db)):
     check_rate(request)
     if not ALLOW_ANONYMOUS_GENERATE:
-        user = get_current_user(request, db)
+        user = await run_in_threadpool(get_current_user, request, db)
         rank = PLAN_TIER_RANK.get(canonical_plan(user.plan_key), 0)
         if rank < PLAN_TIER_RANK["plus"]:
             raise HTTPException(

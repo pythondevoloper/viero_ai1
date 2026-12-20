@@ -7,6 +7,13 @@ REPO = "viero_ai1"
 BRANCH = "main"
 TIER = os.environ.get("VIERO_TIER", "ultra")
 REFRESH_SECONDS = 5 * 3600 + 15 * 60
+ALLOW_DIRECT_TUNNEL = os.environ.get("VIERO_ALLOW_DIRECT_TUNNEL", "0").lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+MODEL_URL_OVERRIDE = os.environ.get("VIERO_MODEL_URL", "").strip().rstrip("/")
 
 _cache: dict[str, tuple[str, float]] = {}
 
@@ -26,6 +33,14 @@ def _parse_url(text: str) -> str:
 
 def fetch_model_url(tier: str | None = None, force: bool = False) -> str:
     tier = tier or TIER
+    if MODEL_URL_OVERRIDE:
+        return MODEL_URL_OVERRIDE
+    if not ALLOW_DIRECT_TUNNEL:
+        raise RuntimeError(
+            "To'g'ridan-to'g'ri tunnel klienti o'chirilgan. "
+            "Viero backend orqali ishlating (viero_cli.py) yoki "
+            "VIERO_ALLOW_DIRECT_TUNNEL=1 yoki VIERO_MODEL_URL ni o'rnating."
+        )
     now = time.time()
 
     cached = _cache.get(tier)

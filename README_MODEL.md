@@ -27,4 +27,4 @@ eski lokal bilimlar bazasiga (`inferResponse`) qaytadi.
 - `current_url.txt` har 5 soatda commit bo'ladi; shuning uchun asosiy loyihadan ALOHIDA repo ishlating.
 - GitHub shartlari Actions'ni doimiy server qilib ishlatishni cheklaydi — asosiy hisobda emas, sinab ko'ring.
 - Sayt hosting provayderi CSP sarlavhalarini alohida qo'ysa, `connect-src` ga `https://*.trycloudflare.com` va `https://api.github.com` qo'shing.
-- `viero_llm_client.py` — shu modelga Python'dan ulanish uchun klient.
+- `viero_llm_client.py` — eski to'g'ridan-to'g'ri tunnel klienti; xavfsizlik uchun standart holatda o'chirilgan. Saytdan yuklanadigan `viero_cli.py` backend litsenziyasi orqali ishlaydi. Faqat operator ruxsati bilan `VIERO_ALLOW_DIRECT_TUNNEL=1` yoki `VIERO_MODEL_URL` o'rnatilganda ishlaydi.
