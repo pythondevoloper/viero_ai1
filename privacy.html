@@ -45,7 +45,7 @@
 </header>
 
 <h1>Maxfiylik siyosati</h1>
-<p class="meta">Oxirgi yangilanish: 2026-yil 14-dekabr</p>
+<p class="meta">Oxirgi yangilanish: 2026-yil 21-dekabr</p>
 
 <p>Bu siyosat Viero AI (<strong>viero.uz</strong>) xizmatidan foydalanganingizda qaysi ma'lumotlar yig'ilishini, ular nima uchun kerakligini, qayerda saqlanishini va sizda qanday huquqlar borligini tushuntiradi. Xizmatdan foydalanish orqali siz ushbu siyosat bilan tanishganingizni tasdiqlaysiz.</p>
 
@@ -74,6 +74,7 @@
   <tr><td>Suhbatlar: siz yozgan matnlar va AI javoblari</td><td>Chatdan foydalanganda</td><td>Brauzeringizda (hisobingiz nomi ostida). Google bilan kirgan bo'lsangiz, oxirgi 20 ta suhbat (har birida oxirgi 50 ta xabar) Firebase Firestore da faqat sizning hisobingiz ostida</td></tr>
   <tr><td>Tarif va token balansi</td><td>Tarif tanlaganda / ishlatganda</td><td>Brauzeringizda va Firebase da</td></tr>
   <tr><td>Murojaatlar (kategoriya, aloqa ma'lumoti, matn, tarif)</td><td>"Murojaat" formasini yuborganda</td><td>Bizning serverimiz bazasida</td></tr>
+  <tr><td>CLI litsenziya kaliti, qurilma belgisi xeshi, tarif va oxirgi foydalanish vaqti</td><td>CLI ni faollashtirish va ishlatishda</td><td>Bizning serverimiz bazasida</td></tr>
   <tr><td>To'lov cheki (rasm/PDF), Telegram ID va username</td><td>Telegram bot orqali chek yuborsangiz</td><td>Telegram da va administratorga yuboriladi</td></tr>
   <tr><td>Sozlamalar, mavzu, "xotira" matni, vazifalar, xatcho'plar, bildirishnomalar; kiritsangiz GitHub tokeni</td><td>Foydalanganda</td><td>Faqat brauzeringizda (serverga yuborilmaydi)</td></tr>
   <tr><td>Texnik ma'lumotlar: IP manzil, so'rov vaqti, brauzer turi</td><td>Saytga har bir kirishda</td><td>Server va tarmoq (hosting/Cloudflare) jurnallarida; suiiste'molni oldini olish uchun</td></tr>
@@ -87,18 +88,18 @@
   <li>murojaatlaringizga javob berish va xatolarni tuzatish;</li>
   <li>xizmat xavfsizligi: bir qurilmada ortiqcha bepul hisob ochilishi, ko'p so'rov yuborish va PIN tanlashga urinishlarning oldini olish.</li>
 </ul>
-<p>Ma'lumotlaringizni sotmaymiz va reklama maqsadida uchinchi shaxslarga bermaymiz. Suhbatlaringiz AI modellarni o'qitish uchun ishlatilmaydi.</p>
+<p>Ma'lumotlaringizni sotmaymiz va reklama maqsadida uchinchi shaxslarga bermaymiz. Biz suhbatlaringizni AI modellarni o'qitish uchun ishlatmaymiz; API provayderlarining so'rovlardan o'z maqsadlarida foydalanishi ularning maxfiylik siyosatiga bog'liq.</p>
 
 <h2 id="ai">3. AI model va suhbatlaringiz</h2>
-<p><strong>Viero Dev</strong> modeli bilan yozishganingizda xabarlaringiz jonli AI modeliga (ochiq kodli <em>qwen2.5-coder</em>, Ollama orqali) yuboriladi. Model GitHub Actions infratuzilmasida ishlaydi va Cloudflare Tunnel orqali ulanadi, ya'ni xabarlaringiz <strong>GitHub (Microsoft) va Cloudflare</strong> tarmog'i orqali o'tadi. Model suhbatlaringizni o'zida saqlamaydi, lekin bu zanjir bizning to'liq nazoratimizdagi shaxsiy server emas.</p>
+<p><strong>Viero Dev</strong> modeli bilan yozishganingizda xabarlaringiz jonli AI javobini yaratish uchun uchinchi tomon API provayderlariga (OpenCode Zen, DeepSeek, Groq, Novita AI) backend serverimiz orqali yuboriladi. Provayderlar o'zgarishi mumkin; ulardan biriga ulanib bo'lmasa, so'rov keyingi zaxira provayderga yuboriladi. API kalitlari faqat serverda saqlanadi va brauzeringizga berilmaydi. Provayderlarning so'rovlarni saqlash muddati ularning o'z maxfiylik siyosatlariga bog'liq.</p>
 <p class="note"><strong>Muhim:</strong> chatga parol, karta ma'lumotlari, shaxsiy hujjatlar yoki boshqa maxfiy ma'lumotlarni yozmang.</p>
-<p>Jonli model ishlamay qolsa, javob qurilmangizdagi mahalliy bilimlar bazasidan hosil qilinadi va xabaringiz hech qayerga yuborilmaydi.</p>
+<p>Barcha API provayderlar sozlanmagan yoki javob olinmasa, sayt qurilmangizdagi mahalliy bilimlar bazasidagi tayyor javobni ko'rsatishi mumkin. Bunday zaxira javob AI model tomonidan yaratilmaydi.</p>
 
 <h2 id="uchinchi">4. Uchinchi tomon xizmatlari</h2>
 <table>
   <tr><th>Xizmat</th><th>Nima uchun</th><th>Ularga nima ko'rinadi</th></tr>
   <tr><td>Google Firebase (Authentication, Firestore)</td><td>Google va email/parol bilan kirish, email tasdiqlash va parolni tiklash xatlari, suhbatlarni bulutda saqlash</td><td>Email, ism, parol xeshi, saqlangan suhbatlar</td></tr>
-  <tr><td>GitHub va Cloudflare</td><td>Viero Dev modelini ishlatish va ulash</td><td>Viero Dev ga yozgan xabarlaringiz (tranzit), IP manzil</td></tr>
+  <tr><td>OpenCode Zen, DeepSeek, Groq, Novita AI</td><td>Viero Dev AI javoblarini yaratish</td><td>Viero Dev ga yozgan xabarlaringiz (tranzit) va so'rov meta-ma'lumotlari</td></tr>
   <tr><td>Wikipedia va DuckDuckGo</td><td>Internetdan ma'lumot qidirish funksiyasi</td><td>Qidiruv so'rovingiz matni</td></tr>
   <tr><td>GitHub API</td><td>"GitHub'ga yuklash" funksiyasi (siz yoqsangiz)</td><td>Siz kiritgan token va yuklanayotgan fayllar. Token faqat brauzeringizda turadi</td></tr>
   <tr><td>Telegram</td><td>Tarif to'lovi boti</td><td>Telegram ID, username, yuborgan cheklaringiz</td></tr>

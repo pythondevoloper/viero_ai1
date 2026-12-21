@@ -26,11 +26,6 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-OWNER = os.environ.get("GITHUB_OWNER", "pythondevoloper")
-REPO = os.environ.get("GITHUB_REPO", "viero_ai1")
-BRANCH = os.environ.get("GITHUB_BRANCH", "main")
-GITHUB_RAW = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}"
-
 _raw_secret = os.environ.get("VIERO_SECRET_KEY") or os.environ.get("VIERO_SECRET")
 APP_SECRET = (_raw_secret or secrets.token_urlsafe(48)).encode("utf-8")
 BOT_API_SECRET = os.environ.get("VIERO_BOT_SECRET", "").strip()
@@ -50,13 +45,8 @@ FIREBASE_JWKS_URL = (
     "securetoken@system.gserviceaccount.com"
 )
 
-OLLAMA_URL = os.environ.get(
-    "OLLAMA_URL", "http://host.docker.internal:11434"
-).rstrip("/")
 TIER = os.environ.get("VIERO_TIER", "standart").lower()
 LOCAL_PORT = int(os.environ.get("LOCAL_PORT", "8000"))
-
-USE_GITHUB_TUNNEL = os.environ.get("VIERO_USE_GITHUB_TUNNEL", "0") == "1"
 LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "600"))
 
 DEFAULT_NUM_CTX = int(os.environ.get("NUM_CTX", "4096"))
@@ -64,7 +54,6 @@ DEFAULT_NUM_PREDICT = int(os.environ.get("NUM_PREDICT", "700"))
 DEFAULT_TEMPERATURE = float(os.environ.get("TEMPERATURE", "0.2"))
 DEFAULT_TOP_P = float(os.environ.get("TOP_P", "0.8"))
 DEFAULT_REPEAT_PENALTY = float(os.environ.get("REPEAT_PENALTY", "1.1"))
-DEFAULT_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "30m")
 
 _raw_admin_hosts = (
     os.environ.get("ADMIN_HOSTS")
@@ -127,26 +116,156 @@ MODELS: dict[str, dict[str, Any]] = {
         "name": "Neon 1.1",
         "tier": "standart",
         "tier_label": "Standart",
-        "url_file": "url_standart.txt",
-        "ollama": os.environ.get("OLLAMA_MODEL_STANDART", "qwen2.5-coder:3b"),
     },
     "vortex": {
         "id": "vortex",
         "name": "Vortex 1.1",
         "tier": "max",
         "tier_label": "Max",
-        "url_file": "url_max.txt",
-        "ollama": os.environ.get("OLLAMA_MODEL_MAX", "qwen2.5-coder:7b"),
     },
     "helium": {
         "id": "helium",
         "name": "Helium 1.1",
         "tier": "ultra",
         "tier_label": "Ultra",
-        "url_file": "url_ultra.txt",
-        "ollama": os.environ.get("OLLAMA_MODEL_ULTRA", "qwen2.5-coder:7b"),
     },
 }
+
+PROVIDER_DEFAULTS: dict[str, dict[str, str]] = {
+    "opencode": {
+        "label": "OpenCode Zen",
+        "base_url_env": "OPENCODE_BASE_URL",
+        "default_base_url": "https://opencode.ai/inference/openai/v1",
+        "key_env": "OPENCODE_API_KEY",
+    },
+    "deepseek": {
+        "label": "DeepSeek",
+        "base_url_env": "DEEPSEEK_BASE_URL",
+        "default_base_url": "https://api.deepseek.com",
+        "key_env": "DEEPSEEK_API_KEY",
+    },
+    "groq": {
+        "label": "Groq",
+        "base_url_env": "GROQ_BASE_URL",
+        "default_base_url": "https://api.groq.com/openai/v1",
+        "key_env": "GROQ_API_KEY",
+    },
+    "novita": {
+        "label": "Novita",
+        "base_url_env": "NOVITA_BASE_URL",
+        "default_base_url": "https://api.novita.ai/openai/v1",
+        "key_env": "NOVITA_API_KEY",
+    },
+}
+
+API_ROUTES: dict[str, list[dict[str, str]]] = {
+    "standart": [
+        {"provider": "opencode", "model": "deepseek-v4.1-flash"},
+        {"provider": "groq", "model": "openai/gpt-oss-20b"},
+        {"provider": "novita", "model": "qwen/qwen3.8-flash"},
+    ],
+    "max": [
+        {"provider": "deepseek", "model": "deepseek-flash"},
+        {"provider": "opencode", "model": "deepseek-v4.1-flash"},
+        {"provider": "groq", "model": "openai/gpt-oss-120b"},
+    ],
+    "ultra": [
+        {"provider": "deepseek", "model": "deepseek-v4-pro"},
+        {"provider": "opencode", "model": "qwen3.6-plus"},
+        {"provider": "groq", "model": "openai/gpt-oss-120b"},
+    ],
+    "cli_max": [
+        {
+            "provider": "deepseek",
+            "model": "deepseek-flash",
+            "cli_key_env": "VIERO_CLI_DEEPSEEK_API_KEY",
+            "cli_requires_separate": "1",
+        },
+        {
+            "provider": "opencode",
+            "model": "deepseek-v4.1-flash",
+            "cli_key_env": "VIERO_CLI_OPENCODE_API_KEY",
+            "cli_requires_separate": "1",
+        },
+        {
+            "provider": "novita",
+            "model": "deepseek/deepseek-v4.1-flash",
+            "cli_key_env": "VIERO_CLI_NOVITA_API_KEY",
+        },
+    ],
+    "cli_ultra": [
+        {
+            "provider": "deepseek",
+            "model": "deepseek-v4-pro",
+            "cli_key_env": "VIERO_CLI_DEEPSEEK_API_KEY",
+            "cli_requires_separate": "1",
+        },
+        {
+            "provider": "opencode",
+            "model": "qwen3.6-plus",
+            "cli_key_env": "VIERO_CLI_OPENCODE_API_KEY",
+            "cli_requires_separate": "1",
+        },
+        {
+            "provider": "novita",
+            "model": "deepseek/deepseek-v4.1-flash",
+            "cli_key_env": "VIERO_CLI_NOVITA_API_KEY",
+        },
+    ],
+}
+
+
+def resolve_api_routes(route_key: str) -> list[dict[str, Any]]:
+    key = (route_key or "").strip().lower()
+    raw_routes = API_ROUTES.get(key, [])
+    routes: list[dict[str, Any]] = []
+    route_env = key.upper()
+    for idx, raw in enumerate(raw_routes, 1):
+        provider = raw["provider"]
+        cfg = PROVIDER_DEFAULTS[provider]
+        slot_prefix = f"VIERO_{route_env}_{idx}"
+        base_url = (
+            os.environ.get(f"{slot_prefix}_BASE_URL", "").strip().rstrip("/")
+            or os.environ.get(cfg["base_url_env"], "").strip().rstrip("/")
+            or cfg["default_base_url"]
+        )
+        model = (
+            os.environ.get(f"{slot_prefix}_MODEL", "").strip()
+            or raw["model"]
+        )
+        api_key = os.environ.get(f"{slot_prefix}_API_KEY", "").strip()
+        if not api_key:
+            cli_key_env = raw.get("cli_key_env", "")
+            if cli_key_env and key.startswith("cli_"):
+                cli_key = os.environ.get(cli_key_env, "").strip()
+                if cli_key:
+                    api_key = cli_key
+                elif raw.get("cli_requires_separate") != "1":
+                    api_key = os.environ.get(cfg["key_env"], "").strip()
+            elif not key.startswith("cli_"):
+                api_key = os.environ.get(cfg["key_env"], "").strip()
+        routes.append(
+            {
+                "slot": idx,
+                "provider": provider,
+                "provider_label": cfg["label"],
+                "base_url": base_url,
+                "model": model,
+                "api_key": api_key,
+            }
+        )
+    return routes
+
+
+def configured_api_routes(route_key: str) -> list[dict[str, Any]]:
+    return [r for r in resolve_api_routes(route_key) if r.get("api_key")]
+
+
+def api_route_summary() -> dict[str, int]:
+    return {
+        key: len(configured_api_routes(key))
+        for key in ("standart", "max", "ultra", "cli_max", "cli_ultra")
+    }
 
 PLAN_TIER_RANK = {"standart": 0, "plus": 1, "max": 1, "ultra": 2}
 MODEL_TIER_RANK = {"standart": 0, "max": 1, "ultra": 2}
@@ -367,9 +486,6 @@ if DB_DRIVER_AVAILABLE:
             )
         except Exception:
             pass
-
-_url_cache: dict[str, tuple[str, float]] = {}
-URL_CACHE_TTL = 300
 
 RATE_LIMIT = int(os.environ.get("RATE_LIMIT", "120"))
 RATE_WINDOW = int(os.environ.get("RATE_WINDOW", "60"))
@@ -592,44 +708,6 @@ def resolve_privacy_path() -> str | None:
         if c and Path(c).is_file():
             return c
     return None
-
-
-async def get_tunnel_url(model_info: dict[str, Any]) -> str | None:
-    if not USE_GITHUB_TUNNEL:
-        return None
-
-    key = model_info["id"]
-    now = time.time()
-    cached = _url_cache.get(key)
-    if cached and (now - cached[1] < URL_CACHE_TTL):
-        if "admin.localhost.run" not in cached[0]:
-            return cached[0]
-
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        for fname in (model_info["url_file"], "current_url.txt"):
-            try:
-                r = await client.get(f"{GITHUB_RAW}/{fname}?t={int(now)}")
-                if r.status_code != 200:
-                    continue
-                text = r.text.strip().splitlines()[0].strip()
-                idx = text.find("http")
-                url = text[idx:].strip() if idx >= 0 else text
-                url = url.rstrip("/")
-
-                if not url.startswith("https://"):
-                    continue
-                if "admin.localhost.run" in url or url in (
-                    "https://localhost.run",
-                    "https://www.localhost.run",
-                ):
-                    continue
-
-                _url_cache[key] = (url, now)
-                return url
-            except Exception:
-                continue
-
-    return cached[0] if cached and "admin.localhost.run" not in cached[0] else None
 
 
 _fb_jwk_client = None
@@ -1216,7 +1294,7 @@ def quick_uzbek_reply(model_info: dict[str, Any], prompt: str) -> str | None:
 
     if p_clean in {"salom", "assalomu alaykum", "hello", "hi", "salomlar"}:
         return (
-            f"Assalomu alaykum! Men Viero AI — {model_info['name']} modeliman. "
+            f"Assalomu alaykum! Men Viero AI â€” {model_info['name']} modeliman. "
             "Dasturlash, kod yozish va savollaringizga yordam beraman."
         )
 
@@ -1241,7 +1319,7 @@ def quick_uzbek_reply(model_info: dict[str, Any], prompt: str) -> str | None:
     ]
     if any(k in p for k in identity_keys):
         return (
-            f"Men Viero AI ({model_info['name']}) — dasturlash va sun'iy intellekt yordamchisiman. "
+            f"Men Viero AI ({model_info['name']}) â€” dasturlash va sun'iy intellekt yordamchisiman. "
             "Kod yozish, xatolarni tuzatish va texnik savollarga o'zbek tilida javob beraman."
         )
 
@@ -1251,29 +1329,29 @@ def quick_uzbek_reply(model_info: dict[str, Any], prompt: str) -> str | None:
 def _sanitize_plain_text(model_info: dict[str, Any], t: str) -> str:
     t = re.sub(r"\bQwen\b", f'Viero AI ({model_info["name"]})', t, flags=re.IGNORECASE)
     t = re.sub(
-        r"Ben\s+Viero AI[^.!?\n]*asistan[ıi]d[ıi]r[.!?]?",
+        r"Ben\s+Viero AI[^.!?\n]*asistan[Ä±i]d[Ä±i]r[.!?]?",
         f"Men Viero AI ({model_info['name']}) yordamchisiman.",
         t,
         flags=re.IGNORECASE,
     )
-    t = re.sub(r"asistan[ıi]d[ıi]r", "yordamchisiman", t, flags=re.IGNORECASE)
+    t = re.sub(r"asistan[Ä±i]d[Ä±i]r", "yordamchisiman", t, flags=re.IGNORECASE)
     t = re.sub(
-        r"\bSize nasıl yardımcı olabilirim\??",
+        r"\bSize nasÄ±l yardÄ±mcÄ± olabilirim\??",
         "Sizga qanday yordam bera olaman?",
         t,
         flags=re.IGNORECASE,
     )
     t = re.sub(
-        r"\bnasıl yardımcı olabilirim\??",
+        r"\bnasÄ±l yardÄ±mcÄ± olabilirim\??",
         "qanday yordam bera olaman?",
         t,
         flags=re.IGNORECASE,
     )
-    t = re.sub(r"\byardımcı olabilirim\??", "yordam bera olaman", t, flags=re.IGNORECASE)
+    t = re.sub(r"\byardÄ±mcÄ± olabilirim\??", "yordam bera olaman", t, flags=re.IGNORECASE)
     t = re.sub(r"\bSalam!", "Assalomu alaykum!", t)
     t = re.sub(r"\bMerhaba\b", "Assalomu alaykum", t, flags=re.IGNORECASE)
     t = re.sub(r"\bBen\s+", "Men ", t)
-    t = re.sub(r"равно", "=", t)
+    t = re.sub(r"Ñ€Ð°Ð²Ð½Ð¾", "=", t)
     t = re.sub(r"\b(ya da)\b", "yoki", t, flags=re.IGNORECASE)
     t = re.sub(r"\b(fikriyalar)\b", "g'oyalar", t, flags=re.IGNORECASE)
     t = re.sub(r"\b(qurumlar)\b", "tuzilmalar", t, flags=re.IGNORECASE)
@@ -1288,7 +1366,7 @@ def sanitize_model_response(model_info: dict[str, Any], text: str) -> str:
     for i in range(0, len(parts), 2):
         parts[i] = _sanitize_plain_text(model_info, parts[i])
     out = "".join(parts)
-    if re.search(r"GitHub Actions tunnel|qwen3:4b|javob bermadi", out, flags=re.IGNORECASE):
+    if re.search(r"GitHub Actions tunnel|qwen3:4b", out, flags=re.IGNORECASE):
         return "Kechirasiz, hozir javob berishda vaqtinchalik uzilish yuz berdi. Iltimos, qayta urinib ko'ring."
     return out
 
@@ -1320,7 +1398,43 @@ def sanitize_generation_options(extra_options: dict[str, Any] | None) -> dict[st
     return cleaned
 
 
-def build_fast_payload(
+API_NOT_CONFIGURED_MESSAGE = "Model API kalitlari sozlanmagan"
+API_ERROR_MESSAGE = "Model API bilan aloqa yo'q"
+
+
+def _provider_chat_url(base_url: str) -> str:
+    base = (base_url or "").strip().rstrip("/")
+    if not base:
+        return ""
+    if base.endswith("/chat/completions"):
+        return base
+    return f"{base}/chat/completions"
+
+
+def _api_headers(route: dict[str, Any], stream: bool) -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {route['api_key']}",
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream" if stream else "application/json",
+    }
+
+
+def _content_to_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict) and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+        return "".join(parts)
+    return ""
+
+
+def build_api_payload(
+    route: dict[str, Any],
     model_info: dict[str, Any],
     prompt: str,
     system: str,
@@ -1328,18 +1442,17 @@ def build_fast_payload(
     extra_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     options: dict[str, Any] = {
-        "num_ctx": DEFAULT_NUM_CTX,
         "num_predict": DEFAULT_NUM_PREDICT,
         "temperature": 0.1,
         "top_p": 0.85,
-        "repeat_penalty": 1.18,
     }
     if extra_options:
         options.update(sanitize_generation_options(extra_options))
 
     sys_text = system or (
-        f"Sen Viero AI ({model_info['name']}) — professional dasturlash va kod yozish yordamchisisan. "
-        "Sen Qwen yoki boshqa kompaniya modeli emassan. Faqat o'zbek tilida (lotin alifbosida) gapirasan. "
+        f"Sen Viero AI ({model_info['name']}) - professional dasturlash va kod yozish yordamchisisan. "
+        "O'zingni faqat Viero AI deb tanishtirasan, boshqa kompaniya yoki model nomini o'zingga bog'lamaysan. "
+        "Faqat o'zbek tilida (lotin alifbosida) gapirasan. "
         "Foydalanuvchiga doimo sodda va tushunarli o'zbek tilida (lotin alifbosida) javob ber. "
         "Kod so'ralsa: ortiqcha savollar bermasdan, yetishmagan qismlarini o'zing taxmin qilib, darhol to'liq ishlaydigan kodni markdown ``` blokida va qisqa o'zbekcha izoh bilan ber."
     )
@@ -1351,75 +1464,162 @@ def build_fast_payload(
             "Izohni o'zbek tilida (lotin alifbosida) yoz, kod so'ralgan bo'lsa kodni to'liq yoz."
         )
 
-    if "qwen3" in model_info["ollama"].lower():
-        prompt_text = "/no_think\n" + prompt_text
-
     return {
-        "model": model_info["ollama"],
-        "prompt": prompt_text,
-        "system": sys_text,
+        "model": route["model"],
+        "messages": [
+            {"role": "system", "content": sys_text},
+            {"role": "user", "content": prompt_text},
+        ],
         "stream": bool(stream),
-        "keep_alive": DEFAULT_KEEP_ALIVE,
-        "options": options,
+        "max_tokens": max(16, int(options.get("num_predict", DEFAULT_NUM_PREDICT))),
+        "temperature": float(options.get("temperature", 0.1)),
+        "top_p": float(options.get("top_p", 0.85)),
     }
 
 
-async def call_tunnel_generate(tunnel: str, payload: dict[str, Any], stream: bool):
-    if stream:
+def _extract_api_message(data: Any) -> tuple[str, list[dict[str, Any]]]:
+    if not isinstance(data, dict):
+        return "", []
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return "", []
+    first = choices[0] if isinstance(choices[0], dict) else {}
+    message = first.get("message") or first.get("delta") or {}
+    if not isinstance(message, dict):
+        return "", []
+    content = _content_to_text(message.get("content"))
+    tool_calls: list[dict[str, Any]] = []
+    for idx, raw_call in enumerate(message.get("tool_calls") or [], 1):
+        if not isinstance(raw_call, dict):
+            continue
+        fn = raw_call.get("function") or {}
+        if not isinstance(fn, dict) or not fn.get("name"):
+            continue
+        args = fn.get("arguments")
+        if isinstance(args, str):
+            args_json = args
+        elif isinstance(args, dict):
+            args_json = json.dumps(args, ensure_ascii=False)
+        else:
+            args_json = "{}"
+        tool_calls.append(
+            {
+                "id": raw_call.get("id") or f"call_{idx}",
+                "type": "function",
+                "function": {"name": fn["name"], "arguments": args_json},
+            }
+        )
+    return content, tool_calls
 
-        async def gen():
+
+def _ndjson_line(payload: dict[str, Any]) -> bytes:
+    return (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+async def call_api_nonstream(routes: list[dict[str, Any]], make_payload):
+    ready = [r for r in routes if r.get("api_key") and r.get("base_url")]
+    if not ready:
+        raise HTTPException(status_code=502, detail=API_NOT_CONFIGURED_MESSAGE)
+
+    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+        for route in ready:
+            url = _provider_chat_url(route["base_url"])
             try:
-                async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+                r = await client.post(
+                    url,
+                    headers=_api_headers(route, stream=False),
+                    json=make_payload(route, False),
+                )
+                if r.status_code >= 400:
+                    print(
+                        f"[viero-api] {route['provider_label']} slot {route['slot']} "
+                        f"HTTP {r.status_code}"
+                    )
+                    continue
+                data = r.json()
+            except Exception as exc:
+                print(
+                    f"[viero-api] {route['provider_label']} slot {route['slot']} "
+                    f"{type(exc).__name__}"
+                )
+                continue
+            content, tool_calls = _extract_api_message(data)
+            if content.strip() or tool_calls:
+                return content, tool_calls, route
+            print(
+                f"[viero-api] {route['provider_label']} slot {route['slot']} empty response"
+            )
+
+    raise HTTPException(status_code=502, detail=API_ERROR_MESSAGE)
+
+
+def make_api_stream(routes: list[dict[str, Any]], make_payload):
+    ready = [r for r in routes if r.get("api_key") and r.get("base_url")]
+    if not ready:
+        raise HTTPException(status_code=502, detail=API_NOT_CONFIGURED_MESSAGE)
+
+    async def gen():
+        async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+            for route in ready:
+                emitted = False
+                stream_failed = False
+                try:
                     async with client.stream(
-                        "POST", f"{tunnel}/api/generate", json=payload
+                        "POST",
+                        _provider_chat_url(route["base_url"]),
+                        headers=_api_headers(route, stream=True),
+                        json=make_payload(route, True),
                     ) as r:
                         if r.status_code >= 400:
                             await r.aread()
-                            msg = f"Tunnel xato ({r.status_code})"
-                            yield (json.dumps({"error": msg}, ensure_ascii=False) + "\n").encode()
+                            print(
+                                f"[viero-api] {route['provider_label']} slot {route['slot']} "
+                                f"HTTP {r.status_code}"
+                            )
+                            continue
+                        async for raw_line in r.aiter_lines():
+                            line = (raw_line or "").strip()
+                            if not line or line.startswith(":"):
+                                continue
+                            if line.startswith("data:"):
+                                line = line[5:].strip()
+                            if not line or line == "[DONE]":
+                                continue
+                            try:
+                                data = json.loads(line)
+                            except (TypeError, ValueError):
+                                continue
+                            if isinstance(data, dict) and data.get("error"):
+                                print(
+                                    f"[viero-api] {route['provider_label']} slot {route['slot']} "
+                                    "stream error"
+                                )
+                                stream_failed = True
+                                break
+                            piece, _ = _extract_api_message(data)
+                            if piece:
+                                emitted = True
+                                yield _ndjson_line({"response": piece, "done": False})
+                        if stream_failed:
+                            if emitted:
+                                yield _ndjson_line({"error": API_ERROR_MESSAGE})
+                                return
+                            continue
+                        if emitted:
+                            yield _ndjson_line({"response": "", "done": True})
                             return
-                        async for chunk in r.aiter_bytes():
-                            if chunk:
-                                yield chunk
-            except Exception:
-                yield (json.dumps({"error": "Tunnel bilan aloqa yo'q"}, ensure_ascii=False) + "\n").encode()
+                except Exception as exc:
+                    print(
+                        f"[viero-api] {route['provider_label']} slot {route['slot']} "
+                        f"{type(exc).__name__}"
+                    )
+                    if emitted:
+                        yield _ndjson_line({"error": API_ERROR_MESSAGE})
+                        return
+                    continue
+        yield _ndjson_line({"error": API_ERROR_MESSAGE})
 
-        return StreamingResponse(gen(), media_type="application/x-ndjson")
-
-    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
-        r = await client.post(f"{tunnel}/api/generate", json=payload)
-    if r.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"Tunnel xato ({r.status_code})")
-    return r.json()
-
-
-async def call_local_ollama_generate(payload: dict[str, Any], stream: bool):
-    if stream:
-
-        async def gen():
-            try:
-                async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
-                    async with client.stream(
-                        "POST", f"{OLLAMA_URL}/api/generate", json=payload
-                    ) as r:
-                        if r.status_code >= 400:
-                            await r.aread()
-                            msg = f"Ollama xato ({r.status_code})"
-                            yield (json.dumps({"error": msg}, ensure_ascii=False) + "\n").encode()
-                            return
-                        async for chunk in r.aiter_bytes():
-                            if chunk:
-                                yield chunk
-            except Exception:
-                yield (json.dumps({"error": "Model bilan aloqa yo'q"}, ensure_ascii=False) + "\n").encode()
-
-        return StreamingResponse(gen(), media_type="application/x-ndjson")
-
-    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
-        r = await client.post(f"{OLLAMA_URL}/api/generate", json=payload)
-    if r.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"Ollama xato ({r.status_code})")
-    return r.json()
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
 
 
 def _refund_ticket_by_id(ticket_id: int) -> None:
@@ -1587,6 +1787,15 @@ class CliVerifyRequest(BaseModel):
     device_id: str
 
 
+class CliChatRequest(BaseModel):
+    license_key: str
+    device_id: str
+    messages: list[dict[str, Any]] = []
+    tools: list[dict[str, Any]] = []
+    max_tokens: int = 2048
+    temperature: float = 0.2
+
+
 class ChatSyncItem(BaseModel):
     client_chat_id: str
     title: str = "Yangi suhbat"
@@ -1699,22 +1908,12 @@ async def download_cli(request: Request, db: Session = Depends(get_db)):
 
 @app.get("/health")
 async def health():
-    ollama_ok = False
-    ollama_err = ""
-    tags: list[str] = []
-
-    try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
-            r = await client.get(f"{OLLAMA_URL}/api/tags")
-            if r.status_code == 200:
-                ollama_ok = True
-                tags = [m.get("name", "") for m in r.json().get("models", [])]
-    except Exception as e:
-        ollama_err = str(e)
-
+    summary = api_route_summary()
+    web_ready = all(summary[key] > 0 for key in ("standart", "max", "ultra"))
     return {
-        "status": "ok" if (ollama_ok or USE_GITHUB_TUNNEL) else "degraded",
-        "ollama": ollama_ok,
+        "status": "ok" if (web_ready and DB_DRIVER_AVAILABLE) else "degraded",
+        "api": web_ready,
+        "api_routes": summary,
         "db": DB_DRIVER_AVAILABLE,
         "timestamp": int(time.time()),
     }
@@ -1723,28 +1922,19 @@ async def health():
 @app.get("/api/models")
 async def api_models(request: Request):
     check_rate(request)
-    tags: list[str] = []
-    try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
-            r = await client.get(f"{OLLAMA_URL}/api/tags")
-            if r.status_code == 200:
-                tags = [m.get("name", "") for m in r.json().get("models", [])]
-    except Exception:
-        pass
-
     result = []
     for m in MODELS.values():
-        installed = any(
-            t == m["ollama"] or t.startswith(m["ollama"] + ":") for t in tags
-        )
+        routes = resolve_api_routes(m["tier"])
+        configured = [r for r in routes if r.get("api_key")]
         result.append(
             {
                 "id": m["id"],
                 "name": m["name"],
                 "tier": m["tier"],
                 "tier_label": m["tier_label"],
-                "installed_local": installed,
-                "available": bool(installed) or USE_GITHUB_TUNNEL,
+                "available": bool(configured),
+                "api_routes": len(routes),
+                "configured_routes": len(configured),
             }
         )
 
@@ -1754,13 +1944,17 @@ async def api_models(request: Request):
 @app.get("/api/tags")
 async def api_tags(request: Request):
     check_rate(request)
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            r = await client.get(f"{OLLAMA_URL}/api/tags")
-            r.raise_for_status()
-            return r.json()
-    except Exception:
-        raise HTTPException(status_code=503, detail="Ollama tags olinmadi")
+    models: list[dict[str, Any]] = []
+    for tier in ("standart", "max", "ultra"):
+        for route in configured_api_routes(tier):
+            models.append(
+                {
+                    "name": route["model"],
+                    "tier": tier,
+                    "provider": route["provider_label"],
+                }
+            )
+    return {"models": models}
 
 
 async def _generate_impl(
@@ -1796,76 +1990,44 @@ async def _generate_impl(
                 "model": model_info["name"],
                 "model_id": model_info["id"],
                 "tier": model_info["tier"],
-                "ollama_model": model_info["ollama"],
                 "response": quick,
                 "done": True,
                 "source": "viero_identity",
+                "provider": "Viero",
+                "provider_model": "identity",
             }
 
-        payload = build_fast_payload(
-            model_info=model_info,
-            prompt=prompt_text,
-            system=system_text,
-            stream=req.stream,
-            extra_options=req.options,
-        )
+        routes = resolve_api_routes(model_info["tier"])
 
-        tunnel = await get_tunnel_url(model_info)
-        tunnel_err = ""
-        if tunnel:
-            try:
-                data = await call_tunnel_generate(tunnel, payload, req.stream)
-                if isinstance(data, StreamingResponse):
-                    return (
-                        _refundable_stream(data, ticket_id)
-                        if ticket_id is not None else data
-                    )
-                return {
-                    "model": model_info["name"],
-                    "model_id": model_info["id"],
-                    "tier": model_info["tier"],
-                    "ollama_model": model_info["ollama"],
-                    "response": sanitize_model_response(
-                        model_info, data.get("response", "")
-                    ),
-                    "done": data.get("done", True),
-                    "source": "github_tunnel",
-                }
-            except HTTPException:
-                tunnel_err = "tunnel xatosi"
-            except Exception:
-                tunnel_err = "tunnel bilan aloqa yo'q"
-
-        try:
-            data = await call_local_ollama_generate(payload, req.stream)
-            if isinstance(data, StreamingResponse):
-                return (
-                    _refundable_stream(data, ticket_id)
-                    if ticket_id is not None else data
-                )
-            return {
-                "model": model_info["name"],
-                "model_id": model_info["id"],
-                "tier": model_info["tier"],
-                "ollama_model": model_info["ollama"],
-                "response": sanitize_model_response(
-                    model_info, data.get("response", "")
-                ),
-                "done": data.get("done", True),
-                "source": "local_ollama",
-            }
-        except HTTPException:
-            raise
-        except httpx.TimeoutException:
-            raise HTTPException(
-                status_code=504,
-                detail=f"{model_info['name']} javob vaqti tugadi ({LLM_TIMEOUT}s)",
+        def make_payload(route: dict[str, Any], stream: bool) -> dict[str, Any]:
+            return build_api_payload(
+                route=route,
+                model_info=model_info,
+                prompt=prompt_text,
+                system=system_text,
+                stream=stream,
+                extra_options=req.options,
             )
-        except Exception:
-            msg = "Model bilan aloqa yo'q"
-            if tunnel_err:
-                msg += f" | {tunnel_err}"
-            raise HTTPException(status_code=503, detail=msg)
+
+        if req.stream:
+            stream_response = make_api_stream(routes, make_payload)
+            return (
+                _refundable_stream(stream_response, ticket_id)
+                if ticket_id is not None
+                else stream_response
+            )
+
+        content, _, route = await call_api_nonstream(routes, make_payload)
+        return {
+            "model": model_info["name"],
+            "model_id": model_info["id"],
+            "tier": model_info["tier"],
+            "response": sanitize_model_response(model_info, content),
+            "done": True,
+            "source": "api",
+            "provider": route["provider_label"],
+            "provider_model": route["model"],
+        }
     except Exception:
         if ticket_id is not None:
             try:
@@ -2421,16 +2583,15 @@ async def cli_activate(body: CliActivateRequest, request: Request, db: Session =
     }
 
 
-@app.post("/api/cli/verify")
-async def cli_verify(body: CliVerifyRequest, request: Request, db: Session = Depends(get_db)):
-    _require_db()
-    check_rate(request)
-    license_key = (body.license_key or "").strip()
-    device_id = (body.device_id or "").strip()
-    row = db.query(CliLicense).filter(CliLicense.license_key == license_key).first()
+def _get_cli_license(db: Session, license_key: str, device_id: str) -> CliLicense:
+    key = (license_key or "").strip()
+    dev = (device_id or "").strip()
+    if not key or not dev:
+        raise HTTPException(status_code=401, detail="Litsenziya ma'lumotlari to'liq emas")
+    row = db.query(CliLicense).filter(CliLicense.license_key == key).first()
     if not row:
         raise HTTPException(status_code=401, detail="Litsenziya topilmadi")
-    if row.device_id_hash != _hash_value(device_id):
+    if row.device_id_hash != _hash_value(dev):
         raise HTTPException(status_code=401, detail="Litsenziya boshqa qurilmaga bog'langan")
     now = utcnow()
     expires = row.expires_at
@@ -2438,7 +2599,15 @@ async def cli_verify(body: CliVerifyRequest, request: Request, db: Session = Dep
         expires = expires.replace(tzinfo=timezone.utc)
     if expires <= now:
         raise HTTPException(status_code=401, detail="Litsenziya muddati tugagan")
-    row.last_seen_at = now
+    return row
+
+
+@app.post("/api/cli/verify")
+async def cli_verify(body: CliVerifyRequest, request: Request, db: Session = Depends(get_db)):
+    _require_db()
+    check_rate(request)
+    row = _get_cli_license(db, body.license_key, body.device_id)
+    row.last_seen_at = utcnow()
     db.commit()
     return {
         "ok": True,
@@ -2446,6 +2615,106 @@ async def cli_verify(body: CliVerifyRequest, request: Request, db: Session = Dep
         "plan_key": canonical_plan(row.plan_key),
         "plan_name": plan_name(row.plan_key),
         "expires_at": iso_utc(row.expires_at),
+    }
+
+
+def _sanitize_cli_messages(raw_messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if not raw_messages:
+        raise HTTPException(status_code=400, detail="Xabarlar bo'sh")
+    if len(raw_messages) > 100:
+        raise HTTPException(status_code=413, detail="CLI xabarlari juda ko'p")
+    total_chars = 0
+    cleaned: list[dict[str, Any]] = []
+    for raw in raw_messages:
+        if not isinstance(raw, dict):
+            continue
+        role = str(raw.get("role") or "").strip().lower()
+        if role not in {"system", "user", "assistant", "tool"}:
+            continue
+        content = raw.get("content")
+        if content is None:
+            content = ""
+        if not isinstance(content, str):
+            content = _content_to_text(content)
+        if len(content) > 60000:
+            raise HTTPException(status_code=413, detail="CLI xabari juda uzun")
+        total_chars += len(content)
+        if total_chars > 200000:
+            raise HTTPException(status_code=413, detail="CLI suhbati juda uzun")
+        msg: dict[str, Any] = {"role": role, "content": content}
+        if role == "tool" and raw.get("tool_call_id"):
+            msg["tool_call_id"] = str(raw["tool_call_id"])
+        if role == "assistant" and raw.get("tool_calls"):
+            clean_calls: list[dict[str, Any]] = []
+            for idx, call in enumerate(raw["tool_calls"], 1):
+                if not isinstance(call, dict):
+                    continue
+                fn = call.get("function") or {}
+                if not isinstance(fn, dict) or not fn.get("name"):
+                    continue
+                args = fn.get("arguments")
+                if not isinstance(args, str):
+                    args = json.dumps(args or {}, ensure_ascii=False)
+                clean_calls.append(
+                    {
+                        "id": str(call.get("id") or f"call_{idx}"),
+                        "type": "function",
+                        "function": {"name": str(fn["name"]), "arguments": args},
+                    }
+                )
+            if clean_calls:
+                msg["tool_calls"] = clean_calls
+        cleaned.append(msg)
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="CLI xabarlari noto'g'ri")
+    return cleaned
+
+
+@app.post("/api/cli/chat")
+async def cli_chat(body: CliChatRequest, request: Request, db: Session = Depends(get_db)):
+    _require_db()
+    check_rate(request)
+    row = _get_cli_license(db, body.license_key, body.device_id)
+    plan_key = canonical_plan(row.plan_key)
+    row.last_seen_at = utcnow()
+    db.commit()
+
+    messages = _sanitize_cli_messages(body.messages)
+    tools = body.tools if isinstance(body.tools, list) else []
+    if len(tools) > 64:
+        raise HTTPException(status_code=413, detail="CLI tool ro'yxati juda katta")
+    try:
+        if len(json.dumps(tools, ensure_ascii=False)) > 100000:
+            raise HTTPException(status_code=413, detail="CLI tool ro'yxati juda katta")
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="CLI tool formati noto'g'ri")
+    max_tokens = max(64, min(int(body.max_tokens or 2048), 8192))
+    temperature = max(0.0, min(float(body.temperature), 1.5))
+    route_key = "cli_ultra" if plan_key == "ultra" else "cli_max"
+    routes = resolve_api_routes(route_key)
+
+    def make_payload(route: dict[str, Any], stream: bool) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": route["model"],
+            "messages": messages,
+            "stream": False,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+        }
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+        return payload
+
+    content, tool_calls, used_route = await call_api_nonstream(routes, make_payload)
+    return {
+        "ok": True,
+        "response": content,
+        "tool_calls": tool_calls,
+        "provider": used_route["provider_label"],
+        "provider_model": used_route["model"],
+        "plan_key": plan_key,
+        "route_key": route_key,
     }
 
 

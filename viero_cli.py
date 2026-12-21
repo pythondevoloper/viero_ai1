@@ -169,12 +169,85 @@ def tool_grep(query: str) -> str:
 
 
 TOOLS_SPEC = [
-    {"name": "read_file", "description": "Read a file from workspace", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
-    {"name": "write_file", "description": "Create or overwrite a file", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}},
-    {"name": "edit_file", "description": "Replace exact text in a file", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "old_str": {"type": "string"}, "new_str": {"type": "string"}}, "required": ["path", "old_str", "new_str"]}},
-    {"name": "bash", "description": "Run a shell/CMD command in workspace", "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
-    {"name": "glob", "description": "List files matching glob pattern", "input_schema": {"type": "object", "properties": {"pattern": {"type": "string"}}, "required": ["pattern"]}},
-    {"name": "grep", "description": "Search text in workspace files", "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+    {
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "Read a file from workspace",
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_file",
+            "description": "Create or overwrite a file",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "edit_file",
+            "description": "Replace exact text in a file",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "old_str": {"type": "string"},
+                    "new_str": {"type": "string"},
+                },
+                "required": ["path", "old_str", "new_str"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "bash",
+            "description": "Run a shell/CMD command in workspace",
+            "parameters": {
+                "type": "object",
+                "properties": {"command": {"type": "string"}},
+                "required": ["command"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "glob",
+            "description": "List files matching glob pattern",
+            "parameters": {
+                "type": "object",
+                "properties": {"pattern": {"type": "string"}},
+                "required": ["pattern"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grep",
+            "description": "Search text in workspace files",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
+        },
+    },
 ]
 
 
@@ -207,45 +280,65 @@ def load_viero_md() -> str:
     return ""
 
 
-def call_anthropic_loop(messages: list, system_prompt: str, api_key: str) -> str:
-    while True:
-        payload = json.dumps({
-            "model": os.environ.get("VIERO_MODEL", "claude-3-7-sonnet-latest"),
-            "max_tokens": 4096,
-            "system": system_prompt,
-            "tools": TOOLS_SPEC,
-            "messages": messages,
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            "https://api.anthropic.com/v1/messages",
-            data=payload,
-            headers={
-                "x-api-key": api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
+def _parse_tool_args(raw: object) -> dict:
+    if isinstance(raw, dict):
+        return raw
+    if not isinstance(raw, str) or not raw.strip():
+        return {}
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def call_viero_loop(
+    messages: list,
+    system_prompt: str,
+    license_key: str,
+    device_id: str,
+) -> str:
+    last_text = ""
+    for _ in range(12):
+        data = cli_api_post(
+            "/api/cli/chat",
+            {
+                "license_key": license_key,
+                "device_id": device_id,
+                "messages": [{"role": "system", "content": system_prompt}, *messages],
+                "tools": TOOLS_SPEC,
+                "max_tokens": 4096,
+                "temperature": 0.2,
             },
+            timeout=float(os.environ.get("VIERO_CLI_TIMEOUT", "600")),
         )
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        content = str(data.get("response") or "")
+        tool_calls = data.get("tool_calls") if isinstance(data.get("tool_calls"), list) else []
+        assistant_msg = {"role": "assistant", "content": content}
+        if tool_calls:
+            assistant_msg["tool_calls"] = tool_calls
+        messages.append(assistant_msg)
+        if content.strip():
+            print(f"\n{CYAN}Viero:{RESET} {content}")
+            last_text = content
+        if not tool_calls:
+            return last_text
 
-        content_blocks = data.get("content", [])
-        messages.append({"role": "assistant", "content": content_blocks})
-        tool_uses = [b for b in content_blocks if b.get("type") == "tool_use"]
-        texts = [b.get("text", "") for b in content_blocks if b.get("type") == "text"]
-        if texts:
-            print(f"\n{CYAN}Viero:{RESET} " + "\n".join(texts))
-        if not tool_uses:
-            return "\n".join(texts)
-
-        tool_results = []
-        for tu in tool_uses:
-            tname = tu["name"]
-            targs = tu.get("input", {})
+        for call in tool_calls:
+            fn = call.get("function") if isinstance(call, dict) else {}
+            tname = str((fn or {}).get("name") or "")
+            targs = _parse_tool_args((fn or {}).get("arguments"))
+            call_id = str(call.get("id") or "call_0")
             print(f"{MAGENTA}● tool_use:{RESET} {tname}({json.dumps(targs, ensure_ascii=False)})")
-            out = execute_tool(tname, targs)
+            try:
+                out = execute_tool(tname, targs)
+            except Exception as exc:
+                out = f"Xato: {exc}"
             print(f"{DIM}↳ tool_result: {out[:160]}{RESET}")
-            tool_results.append({"type": "tool_result", "tool_use_id": tu["id"], "content": out})
-        messages.append({"role": "user", "content": tool_results})
+            messages.append(
+                {"role": "tool", "tool_call_id": call_id, "content": out}
+            )
+    return last_text
 
 
 LICENSE_FILE = Path.home() / ".viero_license"
@@ -263,7 +356,7 @@ def get_device_id() -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def cli_api_post(path: str, payload: dict) -> dict:
+def cli_api_post(path: str, payload: dict, timeout: float = 20) -> dict:
     req = urllib.request.Request(
         f"{CLI_API_URL}{path}",
         data=json.dumps(payload).encode("utf-8"),
@@ -271,7 +364,7 @@ def cli_api_post(path: str, payload: dict) -> dict:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = f"Server xatosi ({exc.code})"
@@ -367,24 +460,41 @@ def verify_or_activate_license() -> str:
     return plan_name
 
 
+def _compact_history(messages: list) -> list:
+    cleaned = []
+    for msg in messages:
+        if not isinstance(msg, dict):
+            continue
+        role = msg.get("role")
+        content = msg.get("content")
+        if role in {"user", "system"} and isinstance(content, str):
+            cleaned.append({"role": role, "content": content})
+        elif role == "assistant" and not msg.get("tool_calls") and isinstance(content, str):
+            cleaned.append({"role": "assistant", "content": content})
+    return cleaned[-20:]
+
+
 def main():
     plan_tier = verify_or_activate_license()
-    print(f"{BOLD}{CYAN}Viero CLI v2.0 [{plan_tier}]{RESET} — Kompyuter fayllari bilan ishlovchi haqiqiy terminal agenti")
+    license_key = load_license_key()
+    device_id = get_device_id()
+    if not license_key:
+        print(f"{RED}Litsenziya kaliti topilmadi.{RESET}")
+        sys.exit(1)
+    print(f"{BOLD}{CYAN}Viero CLI v2.1 [{plan_tier}]{RESET} — Kompyuter fayllari bilan ishlovchi haqiqiy terminal agenti")
     print(f"{DIM}Ishchi papka: {WORKSPACE_ROOT}{RESET}")
     viero_md = load_viero_md()
     if viero_md:
         print(f"{GREEN}✓ VIERO.md yuklandi ({len(viero_md)} belgi){RESET}")
     elif (WORKSPACE_ROOT / "VIERO.md").is_file() and not _project_files_trusted():
         print(f"{YELLOW}Eslatma:{RESET} VIERO.md topildi, lekin xavfsizlik uchun yuklanmadi. Yuklash uchun VIERO_TRUST_PROJECT_FILES=1 qo'ying.")
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    if not api_key:
-        print(f"{YELLOW}Eslatma:{RESET} ANTHROPIC_API_KEY topilmadi — lokal rejim faol (/ls, /cat, /grep, /bash, /write, /edit).")
     print(f"Yordam uchun {GREEN}/help{RESET} yozing. Chiqish: {RED}/exit{RESET} yoki Ctrl+C.\n")
 
     history = []
     if SESSION_FILE.is_file() and _project_files_trusted():
         try:
-            history = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
+            loaded = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
+            history = _compact_history(loaded) if isinstance(loaded, list) else []
         except Exception:
             history = []
 
@@ -411,7 +521,7 @@ def main():
                 f"  {GREEN}/write{RESET} <fayl> <matn>  — Fayl yaratish/yozish (ruxsat bilan)\n"
                 f"  {GREEN}/bash{RESET} <buyruq>        — CMD/Terminal buyrug'ini bajarish (ruxsat bilan)\n"
                 f"  {GREEN}/compact{RESET}              — Suhbat tarixini qisqartirish\n"
-                f"  {GREEN}Oddiy matn{RESET}            — ANTHROPIC_API_KEY bo'lsa to'liq agent sikli!"
+                f"  {GREEN}Oddiy matn{RESET}            — Viero API orqali to'liq agent sikli"
             )
             continue
         if raw.startswith("/ls") or raw == "ls":
@@ -440,17 +550,21 @@ def main():
             print(f"{GREEN}✓ Kontekst qisqartirildi.{RESET}")
             continue
 
-        if api_key:
-            history.append({"role": "user", "content": raw})
-            try:
-                call_anthropic_loop(history, system_prompt, api_key)
-                SESSION_FILE.write_text(json.dumps(history[-20:], ensure_ascii=False), encoding="utf-8")
-            except KeyboardInterrupt:
-                print(f"\n{RED}■ Sikl to'xtatildi (Ctrl+C).{RESET}")
-            except urllib.error.URLError as e:
-                print(f"{RED}API xatosi:{RESET} {e}")
-        else:
-            print(f"{YELLOW}Lokal rejim:{RESET} API kalitsiz /ls, /cat, /grep, /write, /bash buyruqlaridan foydalaning yoki ANTHROPIC_API_KEY o'rnating.")
+        history.append({"role": "user", "content": raw})
+        snapshot = list(history)
+        try:
+            call_viero_loop(history, system_prompt, license_key, device_id)
+            history[:] = _compact_history(history)
+            SESSION_FILE.write_text(json.dumps(history, ensure_ascii=False), encoding="utf-8")
+        except KeyboardInterrupt:
+            history[:] = snapshot
+            print(f"\n{RED}■ Sikl to'xtatildi (Ctrl+C).{RESET}")
+        except CliApiError as exc:
+            history[:] = snapshot
+            print(f"{RED}API xatosi:{RESET} {exc}")
+        except OSError as exc:
+            history[:] = snapshot
+            print(f"{RED}Fayl xatosi:{RESET} {exc}")
 
 
 if __name__ == "__main__":

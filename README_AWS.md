@@ -39,7 +39,10 @@ eski havolalar avtomatik shu domenga yo'naltiriladi, asosiy domenda `/api/admin/
 3. EC2 Security Group'da faqat 80 (va 443) ochiq bo'lsin. 8000-port tashqariga ochilmaydi.
 4. Cloudflare ishlatsangiz, `nginx_aws.conf` boshidagi `real_ip_header` sozlamasi Cloudflare IP laridan haqiqiy mijoz IP sini oladi.
 5. Admin panelga kirish: `https://admin.viero.uz` → parolni kiriting. Sessiya 1 soat, 5 ta xato urinishdan keyin IP 5 daqiqaga bloklanadi.
-6. Ollama: `OLLAMA_URL` default `http://host.docker.internal:11434`. Linux EC2 da `docker-compose.aws.yml` `host-gateway` qo'shadi, lekin hostda Ollama `OLLAMA_HOST=0.0.0.0:11434` bilan ishlashi yoki `.env.aws` da ochiq Ollama manzili ko'rsatilishi kerak. `VIERO_USE_GITHUB_TUNNEL=0` bo'lsa Ollama mavjud bo'lmasa generatsiya 503 qaytaradi.
+6. AI modellari API provayderlari orqali ishlaydi. `.env.aws` ga provayder kalitlarini yozing:
+   `OPENCODE_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `NOVITA_API_KEY`; CLI ning Max/Ultra rejimlari uchun
+   `VIERO_CLI_DEEPSEEK_API_KEY`, `VIERO_CLI_OPENCODE_API_KEY`, `VIERO_CLI_NOVITA_API_KEY`.
+   Batafsil: `README_MODEL.md`. Kalitlar to'liq bo'lmasa `/health` `degraded` qaytaradi; Ollama yoki GitHub tunnel ishlatilmaydi.
 
 Frontend Firebase/S3'da, backend alohida bo'lsa: `dev_v1_ai.html` boshidagi `window.VIERO_API_BASE` qatorini oching
 (masalan `https://api.viero.uz`) va backend `VIERO_ALLOWED_ORIGINS` ga frontend domenlarini qo'shing.

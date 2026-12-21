@@ -1,30 +1,87 @@
-# Viero Dev — jonli AI model (tekin, GitHub Actions)
+# Viero Dev — API modellari (3 bosqichli zaxira)
 
-Viero Dev `qwen2.5-coder:7b` (Ollama) modelidan javob oladi. Model GitHub Actions'da ishlaydi va
-har ~5 soat 15 daqiqada o'zini qayta ishga tushiradi. Model ishlamasa, sayt avtomatik ravishda
-eski lokal bilimlar bazasiga (`inferResponse`) qaytadi.
+Viero Dev javoblari backend (`viero_backend.py`) orqali OpenAI-mos `/chat/completions` API
+provayderlaridan olinadi. Ollama, GitHub Actions va Cloudflare tunnel ishlatilmaydi.
+Har bir tarifda 3 ta slot bor: asosiy provayder ishlamasa, so'rov keyingi slotga o'tadi.
 
-## Ishga tushirish
-1. Model uchun **alohida public repo** oching (masalan `viero-model`) va ichiga qo'ying:
-   `.github/workflows/viero-model.yml`, `.github/scripts/viero_serve.sh`, `current_url.txt`.
-2. Repo → Settings → Actions → General → Workflow permissions → **Read and write permissions**.
-3. Actions → **Viero Dev model server** → **Run workflow**.
-4. 5–10 daqiqadan keyin (birinchi marta model yuklanadi) `current_url.txt` da `https://....trycloudflare.com` paydo bo'ladi.
-5. `dev_v1_ai.html` va `viero_ai_studio.html` ichida `VIERO_LLM.owner` / `VIERO_LLM.repo` ni shu repoga moslang.
+## Joriy standart yo'nalishlar
 
-## Model: qwen2.5-coder:7b haqida
-- Kod yozish uchun 3B modeldan ancha yaxshi, lekin GitHub runner'ida **GPU yo'q**: tezlik taxminan 2–5 token/soniya.
-- Birinchi javob uchun model RAM'ga yuklanishi kerak; workflow buni oldindan qiladi (`warm_up`), manzil tayyor bo'lgach yoziladi.
-- Bir vaqtda bitta so'rov bajariladi (`OLLAMA_NUM_PARALLEL=1`), qolganlari navbatda turadi. Ko'p foydalanuvchi uchun yetarli emas.
-- Modelni almashtirish: workflow'dagi `MODEL` va HTML'dagi `VIERO_LLM.model` bir xil bo'lsin.
+| Yo'nalish | 1-slot | 2-slot | 3-slot |
+|---|---|---|---|
+| `standart` | OpenCode Zen — `deepseek-v4.1-flash` | Groq — `openai/gpt-oss-20b` | Novita — `qwen/qwen3.8-flash` |
+| `max` | DeepSeek — `deepseek-flash` | OpenCode Zen — `deepseek-v4.1-flash` | Groq — `openai/gpt-oss-120b` |
+| `ultra` | DeepSeek — `deepseek-v4-pro` | OpenCode Zen — `qwen3.6-plus` | Groq — `openai/gpt-oss-120b` |
+| `cli_max` | DeepSeek — `deepseek-flash` (alohida kalit) | OpenCode Zen — `deepseek-v4.1-flash` (alohida kalit) | Novita — `deepseek/deepseek-v4.1-flash` |
+| `cli_ultra` | DeepSeek — `deepseek-v4-pro` (alohida kalit) | OpenCode Zen — `qwen3.6-plus` (alohida kalit) | Novita — `deepseek/deepseek-v4.1-flash` |
 
-## Barqarorlik
-- `viero_serve.sh` har 60 soniyada Ollama va tunnelni tekshiradi, o'lgan bo'lsa qayta ko'taradi va yangi manzilni yozadi.
-- CORS faqat `viero.uz` va `www.viero.uz` (workflow'dagi `OLLAMA_ORIGINS`) uchun ochiq. Boshqa domenda ishlatsangiz, shuni o'zgartiring.
+`jadval.txt` dagi ba'zi eski model nomlari
+(DeepSeek V4 Flash, Qwen3-8B, Qwen3.7 Plus, DeepSeek-V3.2) provayderlarning 2026-12-21 holatidagi
+katalogida topilmadi. Shuning uchun yuqoridagi amaldagi modellar standart qilib qo'yilgan;
+hisobingizda eski model mavjud bo'lsa, uni `VIERO_<ROUTE>_<SLOT>_MODEL` orqali almashtiring.
 
-## Muhim cheklovlar
-- Tunnel manzili parolsiz: manzilni bilgan odam modeldan to'g'ridan-to'g'ri foydalana oladi (CORS faqat brauzerlarni cheklaydi).
-- `current_url.txt` har 5 soatda commit bo'ladi; shuning uchun asosiy loyihadan ALOHIDA repo ishlating.
-- GitHub shartlari Actions'ni doimiy server qilib ishlatishni cheklaydi — asosiy hisobda emas, sinab ko'ring.
-- Sayt hosting provayderi CSP sarlavhalarini alohida qo'ysa, `connect-src` ga `https://*.trycloudflare.com` va `https://api.github.com` qo'shing.
-- `viero_llm_client.py` — eski to'g'ridan-to'g'ri tunnel klienti; xavfsizlik uchun standart holatda o'chirilgan. Saytdan yuklanadigan `viero_cli.py` backend litsenziyasi orqali ishlaydi. Faqat operator ruxsati bilan `VIERO_ALLOW_DIRECT_TUNNEL=1` yoki `VIERO_MODEL_URL` o'rnatilganda ishlaydi.
+## Provayder kalitlari va manzillari (`.env.aws`)
+
+```env
+OPENCODE_API_KEY=
+OPENCODE_BASE_URL=https://opencode.ai/inference/openai/v1
+DEEPSEEK_API_KEY=
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+GROQ_API_KEY=
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+NOVITA_API_KEY=
+NOVITA_BASE_URL=https://api.novita.ai/openai/v1
+```
+
+Kalitlar faqat serverda saqlanadi va API javobida qaytarilmaydi. Bo'sh kalitli slot o'tkazib
+yuboriladi.
+
+## CLI uchun alohida kalitlar
+
+`cli_max` va `cli_ultra` yo'nalishlarining 1/2-slotlari umumiy provayder kalitidan foydalanmaydi:
+
+```env
+VIERO_CLI_DEEPSEEK_API_KEY=
+VIERO_CLI_OPENCODE_API_KEY=
+VIERO_CLI_NOVITA_API_KEY=
+```
+
+- `VIERO_CLI_DEEPSEEK_API_KEY` va `VIERO_CLI_OPENCODE_API_KEY` bo'lmasa, tegishli CLI slotlari o'chirilgan hisoblanadi.
+- `VIERO_CLI_NOVITA_API_KEY` bo'lmasa, 3-slot umumiy `NOVITA_API_KEY` dan foydalanadi.
+- `VIERO_<ROUTE>_<SLOT>_API_KEY` slot override to'g'ridan-to'g'ri ishlaydi va CLI uchun alohida kalit talabini chetlab o'tadi.
+
+## Slotni alohida sozlash
+
+Har qanday slot uchun `VIERO_<ROUTE>_<SLOT>_{API_KEY,MODEL,BASE_URL}` ishlatiladi.
+`ROUTE`: `STANDART`, `MAX`, `ULTRA`, `CLI_MAX`, `CLI_ULTRA`; `SLOT`: `1`, `2`, `3`.
+
+```env
+VIERO_STANDART_1_MODEL=deepseek-v4-flash
+VIERO_ULTRA_2_MODEL=qwen3.7-plus
+VIERO_MAX_3_BASE_URL=https://api.groq.com/openai/v1
+```
+
+Slot sozlamasi provayder umumiy `MODEL`/`BASE_URL`/`API_KEY` dan ustun turadi.
+
+## Zaxira (fallback) va oqim
+
+- Oddiy (streamsiz) so'rov barcha sozlangan slotlarni ketma-ket sinaydi.
+- Oqimli (stream) so'rovda slot almashinuvi faqat **birinchi javob qismi kelguncha** mumkin. Matn boshlangandan keyin uzilish bo'lsa, mijozga xato yuboriladi.
+- Hech bir slot sozlanmagan bo'lsa, API `503` va "Model API kalitlari sozlanmagan" xatosini qaytaradi; `VIERO_ALLOW_ANONYMOUS_GENERATE=0` bo'lganda anonim generatsiya yopiq.
+- Token yechilgan (spend) so'rov muvaffaqiyatsiz bo'lsa, refund qilinadi.
+
+## Health va monitoring
+
+- `GET /health` barcha `standart`, `max`, `ultra` yo'nalishlarida kamida bitta kalit va DB mavjud bo'lsa `ok`, aks holda `degraded` qaytaradi. `api_routes` har bir yo'nalishdagi sozlangan slotlar sonini ko'rsatadi.
+- `GET /api/models` mavjud modellar va yo'nalishlar holatini, `GET /api/tags` sozlangan slotlarni qaytaradi.
+
+## CLI
+
+Saytdan yuklanadigan `viero_cli.py` hamda `viero` paketi (`viero/llm_client.py`, `viero/cli.py`)
+`/api/cli/chat` endpointidan foydalanadi. Ular litsenziya kaliti va qurilma ID sini yuboradi;
+provayder kalitlari mijozga berilmaydi. Paket mijozi `~/.viero_license` yoki `VIERO_LICENSE_KEY`,
+server manzili uchun `VIERO_API_URL` (standart `https://viero.uz`) ishlatadi.
+
+## Eski tunnel/Ollama
+
+`VIERO_USE_GITHUB_TUNNEL`, `OLLAMA_*`, `current_url*.txt`, `url_*.txt` va eski workflow endi
+backend tomonidan o'qilmaydi. Ularni productionda yoqmang.

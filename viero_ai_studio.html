@@ -124,7 +124,7 @@
             <div class="mt-3 text-2xl font-bold text-[#ECEAE4]">1,000 <span class="text-xs font-normal text-[#9E9B93]">token</span></div>
             <div class="text-[11px] text-[#9E9B93] mt-1">Narxi: Bepul</div>
             <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
-  <li class="text-[#ECEAE4] font-medium">• Neon 1.1 (qwen2.5-coder:3b)</li>
+  <li class="text-[#ECEAE4] font-medium">• Neon 1.1 (OpenCode Zen / Groq / Novita)</li>
 </ul>
           </div>
           <button type="button" class="select-plan-btn w-full py-2 rounded-lg text-xs font-medium bg-[#32322E] hover:bg-[#3E3E39] text-[#ECEAE4] transition-colors" data-plan="standart">Tanlash</button>
@@ -141,7 +141,7 @@
             <div id="plus-price-label" class="text-[11px] text-[#D97757] mt-1">Narxi: keyinroq belgilanadi</div>
             <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
   <li>• 5x ko'proq umumiy token</li>
-  <li class="text-[#ECEAE4] font-medium">• Vortex 1.1 (qwen2.5-coder:7b)</li>
+  <li class="text-[#ECEAE4] font-medium">• Vortex 1.1 (DeepSeek / OpenCode Zen / Groq)</li>
   <li class="text-[#ECEAE4] font-medium">• Viero CLI (Agent qobig'i: Tools, Ruxsatlar, MCP, Subagent)</li>
   <li>• Telegram bot orqali to'lov (@veiro_pay_bot)</li>
 </ul>
@@ -163,7 +163,7 @@
             <div id="ultra-price-label" class="text-[11px] text-purple-300 mt-1">Narxi: keyinroq belgilanadi</div>
             <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
   <li>• 25x maksimal token limiti</li>
-  <li class="text-[#ECEAE4] font-medium">• Helium 1.1 (qwen2.5-coder:7b)</li>
+  <li class="text-[#ECEAE4] font-medium">• Helium 1.1 (DeepSeek / OpenCode Zen / Groq)</li>
   <li class="text-[#ECEAE4] font-medium">• Viero CLI (to'liq) + barcha Max imkoniyatlari</li>
   <li>• Telegram bot orqali to'lov (@veiro_pay_bot)</li>
 </ul>
@@ -9022,7 +9022,7 @@ TELEGRAM_BOT_TOKEN=
 
 
 
-    // ---------------- VIERO DEV: JONLI LLM (GitHub Actions + Ollama + Cloudflare Tunnel) ----------------
+    // ---------------- VIERO DEV: JONLI LLM (API: 3 bosqichli zaxira) ----------------
     const VIERO_LLM = {
       systemPrompt: "Sen Viero Dev ? dasturlash bo'yicha yordamchi AI'san. Foydalanuvchi qaysi tilda yozsa, shu tilda (asosan o'zbekcha) javob ber. Kod bersang, markdown ``` bloklarida ber. Qisqa, aniq va amaliy bo'l. Bilmasang, to'qima ? bilmasligingni ayt."
     };
@@ -13438,9 +13438,9 @@ TELEGRAM_BOT_TOKEN=
   let isApplying = false;
 
   const V8_MODELS = {
-    neon:   { id: "neon",   name: "Neon 1.1",   tier: "standart", tierLabel: "Standart", ollama: "qwen2.5-coder:3b", urlFile: "url_standart.txt" },
-    vortex: { id: "vortex", name: "Vortex 1.1", tier: "max",      tierLabel: "Max",      ollama: "qwen2.5-coder:7b", urlFile: "url_max.txt" },
-    helium: { id: "helium", name: "Helium 1.1", tier: "ultra",    tierLabel: "Ultra",    ollama: "qwen2.5-coder:7b", urlFile: "url_ultra.txt" }
+    neon:   { id: "neon",   name: "Neon 1.1",   tier: "standart", tierLabel: "Standart", apiLabel: "OpenCode Zen / Groq / Novita" },
+    vortex: { id: "vortex", name: "Vortex 1.1", tier: "max",      tierLabel: "Max",      apiLabel: "DeepSeek / OpenCode Zen / Groq" },
+    helium: { id: "helium", name: "Helium 1.1", tier: "ultra",    tierLabel: "Ultra",    apiLabel: "DeepSeek / OpenCode Zen / Groq" }
   };
   const V8_TIER_RANK = { standart: 0, max: 1, ultra: 2 };
 
@@ -13526,7 +13526,7 @@ TELEGRAM_BOT_TOKEN=
         Object.values(V8_MODELS).forEach(m => {
           const opt = document.createElement("option");
           opt.value = m.id + "_1_1";
-          opt.textContent = `${m.name} (${m.tierLabel} — ${m.ollama})`;
+          opt.textContent = `${m.name} (${m.tierLabel} — ${m.apiLabel})`;
           sel.appendChild(opt);
         });
       }
@@ -13587,7 +13587,7 @@ TELEGRAM_BOT_TOKEN=
           <span class="text-xs font-semibold text-[#ECEAE4]">${m.name}</span>
           <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#D97757]/20 text-[#D97757]">${m.tierLabel}</span>
         </div>
-        <div class="text-[11px] text-[#9E9B93] mt-1">${m.tierLabel} — ${m.ollama}</div>`;
+        <div class="text-[11px] text-[#9E9B93] mt-1">${m.tierLabel} — ${m.apiLabel}</div>`;
         btn.addEventListener("click", () => {
           if (locked) {
             const msg = `${m.name} uchun ${m.tierLabel} tarifi kerak!`;

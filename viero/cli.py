@@ -1,5 +1,4 @@
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -55,27 +54,13 @@ def main(argv: list[str] | None = None) -> None:
         description="Viero AI — o'zbek tilidagi CLI yordamchi",
     )
     parser.add_argument("prompt", nargs="*", help="Savol yoki buyruq matni")
-    parser.add_argument("-m", "--model-url", action="store_true", help="Joriy model URL ini ko'rsatish")
+    parser.add_argument("-m", "--model-url", action="store_true", help="Server API manzilini ko'rsatish")
     parser.add_argument("-v", "--version", action="store_true", help="Versiyani ko'rsatish")
     args = parser.parse_args(argv)
 
     if args.version:
         print(f"viero {__version__}")
         return
-
-    direct_allowed = os.environ.get("VIERO_ALLOW_DIRECT_TUNNEL", "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "on",
-    }
-    if not direct_allowed and not os.environ.get("VIERO_MODEL_URL", "").strip():
-        print(
-            "Viero CLI endi backend litsenziyasi orqali ishlaydi. "
-            "Saytdan viero_cli.py ni yuklab oling: https://viero.uz/viero_cli.py",
-            file=sys.stderr,
-        )
-        sys.exit(1)
 
     if args.model_url:
         try:
