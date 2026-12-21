@@ -111,4 +111,5 @@ else
   sudo docker compose -f docker-compose.aws.yml --profile bot stop viero-tg-bot >/dev/null 2>&1 || true
 fi
 sudo docker compose -f docker-compose.aws.yml "${COMPOSE_PROFILES[@]}" up -d --build
+sudo docker compose -f docker-compose.aws.yml up -d --force-recreate --no-deps nginx
 echo "Viero AI ishga tushdi. DNS: viero.uz, www.viero.uz, admin.viero.uz -> shu server IP."

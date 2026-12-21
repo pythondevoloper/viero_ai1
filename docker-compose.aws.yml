@@ -25,6 +25,8 @@ services:
     env_file:
       - .env.bot
     command: ["python3", "telegram_tarif_bot.py"]
+    healthcheck:
+      disable: true
 
   nginx:
     image: nginx:1.27-alpine
