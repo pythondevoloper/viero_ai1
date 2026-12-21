@@ -1,1 +1,1 @@
-standart:https://rss-physician-thinkpad-walter.trycloudflare.com
+ultra:https://environments-curriculum-designs-managers.trycloudflare.com
