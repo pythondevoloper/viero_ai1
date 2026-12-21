@@ -156,11 +156,17 @@ PROVIDER_DEFAULTS: dict[str, dict[str, str]] = {
         "default_base_url": "https://api.novita.ai/openai/v1",
         "key_env": "NOVITA_API_KEY",
     },
+    "requesty": {
+        "label": "Requesty",
+        "base_url_env": "REQUESTY_BASE_URL",
+        "default_base_url": "https://router.requesty.ai/v1",
+        "key_env": "REQUESTY_API_KEY",
+    },
 }
 
 API_ROUTES: dict[str, list[dict[str, str]]] = {
     "standart": [
-        {"provider": "opencode", "model": "deepseek-v4.1-flash"},
+        {"provider": "requesty", "model": "google/gemma-4-31b-it"},
         {"provider": "groq", "model": "openai/gpt-oss-20b"},
         {"provider": "novita", "model": "qwen/qwen3.8-flash"},
     ],

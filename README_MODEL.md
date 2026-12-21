@@ -8,7 +8,7 @@ Har bir tarifda 3 ta slot bor: asosiy provayder ishlamasa, so'rov keyingi slotga
 
 | Yo'nalish | 1-slot | 2-slot | 3-slot |
 |---|---|---|---|
-| `standart` | OpenCode Zen — `deepseek-v4.1-flash` | Groq — `openai/gpt-oss-20b` | Novita — `qwen/qwen3.8-flash` |
+| `standart` | Requesty — `google/gemma-4-31b-it` (bepul) | Groq — `openai/gpt-oss-20b` | Novita — `qwen/qwen3.8-flash` |
 | `max` | DeepSeek — `deepseek-flash` | OpenCode Zen — `deepseek-v4.1-flash` | Groq — `openai/gpt-oss-120b` |
 | `ultra` | DeepSeek — `deepseek-v4-pro` | OpenCode Zen — `qwen3.6-plus` | Groq — `openai/gpt-oss-120b` |
 | `cli_max` | DeepSeek — `deepseek-flash` (alohida kalit) | OpenCode Zen — `deepseek-v4.1-flash` (alohida kalit) | Novita — `deepseek/deepseek-v4.1-flash` |
@@ -22,6 +22,8 @@ hisobingizda eski model mavjud bo'lsa, uni `VIERO_<ROUTE>_<SLOT>_MODEL` orqali a
 ## Provayder kalitlari va manzillari (`.env.aws`)
 
 ```env
+REQUESTY_API_KEY=
+REQUESTY_BASE_URL=https://router.requesty.ai/v1
 OPENCODE_API_KEY=
 OPENCODE_BASE_URL=https://opencode.ai/inference/openai/v1
 DEEPSEEK_API_KEY=
@@ -31,6 +33,10 @@ GROQ_BASE_URL=https://api.groq.com/openai/v1
 NOVITA_API_KEY=
 NOVITA_BASE_URL=https://api.novita.ai/openai/v1
 ```
+
+Standart tarifning asosiy sloti Requesty ning bepul `google/gemma-4-31b-it` modelidan foydalanadi
+(200 so'rov/kun, 20 so'rov/daqiqa). Kunlik limit tugasa yoki model olib tashlansa, keyingi slotlar
+avtomatik ishlaydi.
 
 Kalitlar faqat serverda saqlanadi va API javobida qaytarilmaydi. Bo'sh kalitli slot o'tkazib
 yuboriladi.
