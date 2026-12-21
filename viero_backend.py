@@ -1359,24 +1359,22 @@ async def call_tunnel_generate(tunnel: str, payload: dict[str, Any], stream: boo
                         "POST", f"{tunnel}/api/generate", json=payload
                     ) as r:
                         if r.status_code >= 400:
-                            text = await r.aread()
-                            msg = f"Tunnel xato {r.status_code}: {text[:200].decode('utf-8', 'replace')}"
+                            await r.aread()
+                            msg = f"Tunnel xato ({r.status_code})"
                             yield (json.dumps({"error": msg}, ensure_ascii=False) + "\n").encode()
                             return
                         async for chunk in r.aiter_bytes():
                             if chunk:
                                 yield chunk
-            except Exception as exc:
-                yield (json.dumps({"error": f"Tunnel xato: {exc}"[:240]}, ensure_ascii=False) + "\n").encode()
+            except Exception:
+                yield (json.dumps({"error": "Tunnel bilan aloqa yo'q"}, ensure_ascii=False) + "\n").encode()
 
         return StreamingResponse(gen(), media_type="application/x-ndjson")
 
     async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
         r = await client.post(f"{tunnel}/api/generate", json=payload)
     if r.status_code >= 400:
-        raise HTTPException(
-            status_code=502, detail=f"Tunnel xato ({r.status_code}): {r.text[:300]}"
-        )
+        raise HTTPException(status_code=502, detail=f"Tunnel xato ({r.status_code})")
     return r.json()
 
 
@@ -1390,24 +1388,22 @@ async def call_local_ollama_generate(payload: dict[str, Any], stream: bool):
                         "POST", f"{OLLAMA_URL}/api/generate", json=payload
                     ) as r:
                         if r.status_code >= 400:
-                            text = await r.aread()
-                            msg = f"Ollama xato {r.status_code}: {text[:200].decode('utf-8', 'replace')}"
+                            await r.aread()
+                            msg = f"Ollama xato ({r.status_code})"
                             yield (json.dumps({"error": msg}, ensure_ascii=False) + "\n").encode()
                             return
                         async for chunk in r.aiter_bytes():
                             if chunk:
                                 yield chunk
-            except Exception as exc:
-                yield (json.dumps({"error": f"Ollama xato: {exc}"[:240]}, ensure_ascii=False) + "\n").encode()
+            except Exception:
+                yield (json.dumps({"error": "Model bilan aloqa yo'q"}, ensure_ascii=False) + "\n").encode()
 
         return StreamingResponse(gen(), media_type="application/x-ndjson")
 
     async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
         r = await client.post(f"{OLLAMA_URL}/api/generate", json=payload)
     if r.status_code >= 400:
-        raise HTTPException(
-            status_code=502, detail=f"Ollama xato ({r.status_code}): {r.text[:300]}"
-        )
+        raise HTTPException(status_code=502, detail=f"Ollama xato ({r.status_code})")
     return r.json()
 
 
@@ -1748,8 +1744,8 @@ async def api_tags(request: Request):
             r = await client.get(f"{OLLAMA_URL}/api/tags")
             r.raise_for_status()
             return r.json()
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"Ollama tags olinmadi: {e}")
+    except Exception:
+        raise HTTPException(status_code=503, detail="Ollama tags olinmadi")
 
 
 async def _generate_impl(
@@ -1808,10 +1804,10 @@ async def _generate_impl(
                     "done": data.get("done", True),
                     "source": "github_tunnel",
                 }
-            except HTTPException as e:
-                tunnel_err = e.detail
-            except Exception as e:
-                tunnel_err = str(e)
+            except HTTPException:
+                tunnel_err = "tunnel xatosi"
+            except Exception:
+                tunnel_err = "tunnel bilan aloqa yo'q"
 
         try:
             data = await call_local_ollama_generate(payload, req.stream)
@@ -1838,10 +1834,10 @@ async def _generate_impl(
                 status_code=504,
                 detail=f"{model_info['name']} javob vaqti tugadi ({LLM_TIMEOUT}s)",
             )
-        except Exception as e:
-            msg = f"Model bilan aloqa yo'q ({OLLAMA_URL}): {e}"
+        except Exception:
+            msg = "Model bilan aloqa yo'q"
             if tunnel_err:
-                msg += f" | Tunnel xatosi: {tunnel_err}"
+                msg += f" | {tunnel_err}"
             raise HTTPException(status_code=503, detail=msg)
     except Exception:
         if ticket_id is not None:

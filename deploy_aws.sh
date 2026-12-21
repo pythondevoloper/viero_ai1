@@ -108,6 +108,7 @@ if [ -n "$BOT_TOKEN_VALUE" ] && [ -n "$ADMIN_CHAT_ID_VALUE" ] \
 else
   COMPOSE_PROFILES=()
   echo "OGOHLANTIRISH: BOT_TOKEN yoki ADMIN_CHAT_ID bo'sh; Telegram bot ishga tushirilmaydi."
+  sudo docker compose -f docker-compose.aws.yml --profile bot stop viero-tg-bot >/dev/null 2>&1 || true
 fi
 sudo docker compose -f docker-compose.aws.yml "${COMPOSE_PROFILES[@]}" up -d --build
 echo "Viero AI ishga tushdi. DNS: viero.uz, www.viero.uz, admin.viero.uz -> shu server IP."
