@@ -1179,7 +1179,6 @@ viero --help</code></pre>
         </div>
         <button id="auth-submit-btn" type="submit" class="w-full py-2.5 rounded-2xl bg-[#D97757]/90 hover:bg-[#D97757] backdrop-blur-md border border-white/20 text-white text-sm font-medium transition-all shadow-lg">Kirish</button>
         <button id="auth-forgot-btn" type="button" class="w-full text-xs text-[#9E9B93] hover:text-[#ECEAE4] transition-colors">Parolni unutdingizmi?</button>
-        <p class="text-[10px] text-center text-[#8C8981]">Himoya: Bitta qurilmada faqat 1 ta bepul akkaunt ochish mumkin.</p>
         <button id="auth-back-btn" type="button" class="w-full py-1.5 text-xs text-[#9E9B93] hover:text-[#ECEAE4] transition-colors">Orqaga</button>
       </form>
 
@@ -6853,18 +6852,19 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
     }
 
     // Sessiya faqat Firebase Authentication tasdiqlagandan keyin o'rnatiladi (onAuthStateChanged).
-    // Eski "dev_v1_user" (tekshirilmagan) yozuvi va cookie'dagi ochiq email tozalanadi.
+    // Eski "dev_v1_user" (tekshirilmagan) yozuvi va eski qurilma bog'lanish belgilari tozalanadi.
     try { localStorage.removeItem("dev_v1_user"); } catch (_) {}
-    function scrubLegacyEmailCookie() {
+    function scrubLegacyDeviceBinding() {
       try {
-        const m = document.cookie.match(/(?:^|; )viero_primary_email=([^;]+)/);
-        if (m) {
-          if (!localStorage.getItem("dev_v1_primary_email")) localStorage.setItem("dev_v1_primary_email", decodeURIComponent(m[1]));
-          document.cookie = "viero_primary_email=; max-age=0; path=/; SameSite=Lax";
-        }
+        ["dev_v1_bound_key", "dev_v1_bound_hint", "dev_v1_device_fp", "dev_v1_primary_email"].forEach((k) => localStorage.removeItem(k));
+      } catch (_) {}
+      try {
+        ["viero_bound", "viero_device_fp", "viero_primary_email"].forEach((name) => {
+          document.cookie = `${name}=; max-age=0; path=/; SameSite=Lax`;
+        });
       } catch (_) {}
     }
-    scrubLegacyEmailCookie();
+    scrubLegacyDeviceBinding();
     loadChatsForCurrentUser();
 
     const AVATAR_STORAGE_KEY = "dev_v1_user_avatar";
@@ -9788,7 +9788,6 @@ TELEGRAM_BOT_TOKEN=
         const boot = authEl("auth-boot"); if (boot) boot.classList.add("hidden");
       }
 
-      // <<BIND-START
       function authMessage(err) {
         const code = err && err.code ? err.code : "";
         const map = {
@@ -9808,96 +9807,6 @@ TELEGRAM_BOT_TOKEN=
         };
         return map[code] || ("Xatolik: " + (code || (err && err.message) || "noma'lum"));
       }
-      function maskEmail(e) {
-        const [u, d] = String(e || "").split("@");
-        if (!u || !d) return "";
-        return u.slice(0, 2) + "***@" + d;
-      }
-      // Qurilma bog'lanishi: cookie/localStorage da EMAIL emas, faqat uid dan olingan bir tomonlama belgi saqlanadi
-      async function deviceKey(uid) {
-        try {
-          if (window.crypto && crypto.subtle) {
-            const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("viero-bind-v1:" + uid));
-            return "b1_" + Array.from(new Uint8Array(buf)).map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 40);
-          }
-        } catch (_) {}
-        return "b0_" + uid;
-      }
-      function cookieFlags() { return "; max-age=31536000; path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); }
-      function readBoundKey() {
-        let k = null;
-        try { k = localStorage.getItem("dev_v1_bound_key"); } catch (_) {}
-        if (!k) {
-          const m = document.cookie.match(/(?:^|; )viero_bound=([^;]+)/);
-          if (m) k = decodeURIComponent(m[1]);
-        }
-        return k;
-      }
-      function bindDevice(key, email) {
-        const fp = getDeviceFingerprint();
-        try {
-          localStorage.setItem("dev_v1_bound_key", key);
-          localStorage.setItem("dev_v1_bound_hint", maskEmail(email));   // faqat shu qurilmada, serverga ketmaydi
-          localStorage.setItem("dev_v1_device_fp", fp);
-          localStorage.removeItem("dev_v1_primary_email");               // eski ochiq email o'chiriladi
-        } catch (_) {}
-        try {
-          document.cookie = `viero_bound=${encodeURIComponent(key)}${cookieFlags()}`;
-          document.cookie = `viero_device_fp=${encodeURIComponent(fp)}${cookieFlags()}`;
-          document.cookie = "viero_primary_email=; max-age=0; path=/; SameSite=Lax";
-        } catch (_) {}
-      }
-      async function enforceDeviceBinding(user) {
-        const email = String(user.email || "").toLowerCase();
-        const myKey = await deviceKey(user.uid);
-        const boundKey = readBoundKey();
-        let legacy = null;
-        try { legacy = localStorage.getItem("dev_v1_primary_email"); } catch (_) {}
-        let blocked = false, hint = "";
-        if (boundKey) {
-          blocked = boundKey !== myKey;
-          try { hint = localStorage.getItem("dev_v1_bound_hint") || ""; } catch (_) {}
-        } else if (legacy) {
-          blocked = legacy.toLowerCase() !== email;     // eski versiyada bog'langan akkaunt
-          hint = maskEmail(legacy);
-        }
-        if (blocked) {
-          authShowError(`Bu qurilmada allaqachon boshqa akkaunt${hint ? " (" + hint + ")" : ""} bilan bepul hisob ochilgan. Bitta qurilmadan faqat 1 ta akkaunt bilan kirish mumkin!`);
-          showToast("Yangi akkaunt ochish cheklangan!");
-          try { if (fbAuth) await fbAuth.signOut(); } catch (_) {}
-          return false;
-        }
-        bindDevice(myKey, email);
-        return true;
-      }
-      // BIND-END>>
-
-      function getDeviceFingerprint() {
-        try {
-          const canvas = document.createElement("canvas");
-          const ctx = canvas.getContext("2d");
-          ctx.textBaseline = "top";
-          ctx.font = "14px Arial";
-          ctx.fillText("Viero-FP-2026", 2, 2);
-          const raw = [
-            navigator.userAgent,
-            screen.width + "x" + screen.height + "x" + screen.colorDepth,
-            Intl.DateTimeFormat().resolvedOptions().timeZone || "",
-            navigator.language || "",
-            navigator.hardwareConcurrency || 0,
-            canvas.toDataURL().slice(-40)
-          ].join("|");
-          let hash = 2166136261;
-          for (let i = 0; i < raw.length; i++) {
-            hash ^= raw.charCodeAt(i);
-            hash += (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
-          }
-          return "fp_" + (hash >>> 0).toString(16);
-        } catch (_) {
-          return "fp_default";
-        }
-      }
-
       function showVerifyPanel(user) {
         window._vieroAuthVerifying = true;
         authEl("auth-gate").classList.remove("hidden");
@@ -9915,7 +9824,6 @@ TELEGRAM_BOT_TOKEN=
         _loginInFlight = user.uid;
         try {
           authClearMsgs();
-          if (!(await enforceDeviceBinding(user))) return;
           const name = String(user.displayName || email.split("@")[0] || "Foydalanuvchi").trim();
           const photoURL = user.photoURL || "";
           window._vieroAuthVerifying = false;
