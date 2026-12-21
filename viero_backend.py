@@ -1208,7 +1208,10 @@ def _apply_plan_grant(user: User, plan_key: str, db: Session) -> str:  # type: i
 
 
 def quick_uzbek_reply(model_info: dict[str, Any], prompt: str) -> str | None:
-    p = (prompt or "").strip().lower()
+    raw = (prompt or "").strip()
+    if "Yangi xabar:" in raw:
+        raw = raw.split("Yangi xabar:")[-1].strip()
+    p = raw.lower()
     p_clean = re.sub(r"[^a-z\s']", "", p).strip()
 
     if p_clean in {"salom", "assalomu alaykum", "hello", "hi", "salomlar"}:
@@ -1226,6 +1229,15 @@ def quick_uzbek_reply(model_info: dict[str, Any], prompt: str) -> str | None:
         "sen kim",
         "kim yasadi",
         "nima qila olasan",
+        "haqiqiy model",
+        "asl model",
+        "qaysi model",
+        "qanday model",
+        "ai model",
+        "bazaviy model",
+        "modeling nima",
+        "sening model",
+        "seni model",
     ]
     if any(k in p for k in identity_keys):
         return (
@@ -1275,7 +1287,10 @@ def sanitize_model_response(model_info: dict[str, Any], text: str) -> str:
     parts = re.split(r"(```[\s\S]*?```)", text)
     for i in range(0, len(parts), 2):
         parts[i] = _sanitize_plain_text(model_info, parts[i])
-    return "".join(parts)
+    out = "".join(parts)
+    if re.search(r"GitHub Actions tunnel|qwen3:4b|javob bermadi", out, flags=re.IGNORECASE):
+        return "Kechirasiz, hozir javob berishda vaqtinchalik uzilish yuz berdi. Iltimos, qayta urinib ko'ring."
+    return out
 
 
 OPTION_LIMITS: dict[str, tuple[float, float]] = {
@@ -1317,7 +1332,7 @@ def build_fast_payload(
         "num_predict": DEFAULT_NUM_PREDICT,
         "temperature": 0.1,
         "top_p": 0.85,
-        "repeat_penalty": 1.05,
+        "repeat_penalty": 1.18,
     }
     if extra_options:
         options.update(sanitize_generation_options(extra_options))
@@ -1325,15 +1340,15 @@ def build_fast_payload(
     sys_text = system or (
         f"Sen Viero AI ({model_info['name']}) — professional dasturlash va kod yozish yordamchisisan. "
         "Sen Qwen yoki boshqa kompaniya modeli emassan. Faqat o'zbek tilida (lotin alifbosida) gapirasan. "
-        "Turk, ozarbayjon, rus yoki ingliz tillarida yozish qat'iyan man etiladi. "
-        "Kod so'ralsa: uzun kirish yozmasdan, to'liq ishlaydigan kodni markdown ``` blokida va qisqa o'zbekcha izoh bilan ber."
+        "Foydalanuvchiga doimo sodda va tushunarli o'zbek tilida (lotin alifbosida) javob ber. "
+        "Kod so'ralsa: ortiqcha savollar bermasdan, yetishmagan qismlarini o'zing taxmin qilib, darhol to'liq ishlaydigan kodni markdown ``` blokida va qisqa o'zbekcha izoh bilan ber."
     )
 
     prompt_text = prompt
     if "faqat o'zbek tilida" not in prompt_text.lower():
         prompt_text = (
             f"{prompt_text}\n\n"
-            "Faqat o'zbek tilida (lotin alifbosida) javob ber. O'zingni Qwen emas, Viero AI deb tanishtir."
+            "Izohni o'zbek tilida (lotin alifbosida) yoz, kod so'ralgan bo'lsa kodni to'liq yoz."
         )
 
     if "qwen3" in model_info["ollama"].lower():
@@ -1774,6 +1789,18 @@ async def _generate_impl(
             ticket_id = int(ticket_row.id)
             db.close()
             db = None
+
+        quick = quick_uzbek_reply(model_info, prompt_text)
+        if quick:
+            return {
+                "model": model_info["name"],
+                "model_id": model_info["id"],
+                "tier": model_info["tier"],
+                "ollama_model": model_info["ollama"],
+                "response": quick,
+                "done": True,
+                "source": "viero_identity",
+            }
 
         payload = build_fast_payload(
             model_info=model_info,

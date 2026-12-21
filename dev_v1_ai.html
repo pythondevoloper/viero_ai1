@@ -124,12 +124,8 @@
             <div class="mt-3 text-2xl font-bold text-[#ECEAE4]">1,000 <span class="text-xs font-normal text-[#9E9B93]">token</span></div>
             <div class="text-[11px] text-[#9E9B93] mt-1">Narxi: Bepul</div>
             <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
-              <li>• Viero Chat (5–15 token)</li>
-              <li>• Office v1: Word / Excel / PowerPoint (20 token)</li>
-              <li>• Dev v1.2 (15–35 token)</li>
-              <li>• Viero Image: Oddiy sifat (25 token)</li>
-              <li>• Viero Video: Oddiy 2.5s (40 token)</li>
-            </ul>
+  <li class="text-[#ECEAE4] font-medium">• Neon 1.1 (qwen2.5-coder:3b)</li>
+</ul>
           </div>
           <button type="button" class="select-plan-btn w-full py-2 rounded-lg text-xs font-medium bg-[#32322E] hover:bg-[#3E3E39] text-[#ECEAE4] transition-colors" data-plan="standart">Tanlash</button>
         </div>
@@ -144,17 +140,11 @@
             <div class="mt-3 text-2xl font-bold text-[#ECEAE4]">5,000 <span class="text-xs font-normal text-[#9E9B93]">token</span></div>
             <div id="plus-price-label" class="text-[11px] text-[#D97757] mt-1">Narxi: keyinroq belgilanadi</div>
             <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
-              <li>• 5x ko'proq umumiy token</li>
-              <li>• Telegram bot orqali to'lov</li>
-              <li>• Chek tasdiqlangach faollashadi</li>
-              <li>• Viero Image Max (HD 2K + Rasmdan rasm + Yozuv)
-              </li>
-              <li class="text-[#ECEAE4] font-medium">• Viero Chat Max (Yozuvchi, Tarjimon, Xulosa)</li>
-              <li class="text-[#ECEAE4] font-medium">• Office Max (Shartnoma, CV, =AVERAGE Excel, 7 slayd)
-              <li class="text-[#ECEAE4] font-medium">• Viero CLI (Agent qobig'i: Tools, Ruxsatlar, MCP, Subagent)</li>
-              <li class="text-[#ECEAE4] font-medium">• Dev Max v1 (Figma → Frontend AI)</li>
-              <li class="text-[#ECEAE4] font-medium">• Viero Video Max (Aniq HD • 5s)</li>
-            </ul>
+  <li>• 5x ko'proq umumiy token</li>
+  <li class="text-[#ECEAE4] font-medium">• Vortex 1.1 (qwen2.5-coder:7b)</li>
+  <li class="text-[#ECEAE4] font-medium">• Viero CLI (Agent qobig'i: Tools, Ruxsatlar, MCP, Subagent)</li>
+  <li>• Telegram bot orqali to'lov (@veiro_pay_bot)</li>
+</ul>
           </div>
           <button type="button" class="buy-tg-btn w-full py-2 rounded-lg text-xs font-medium bg-[#D97757] hover:bg-[#C96442] text-white transition-colors flex items-center justify-center gap-1.5" data-plan="plus">
             <i data-lucide="send" class="w-3.5 h-3.5"></i>
@@ -172,17 +162,11 @@
             <div class="mt-3 text-2xl font-bold text-[#ECEAE4]">25,000 <span class="text-xs font-normal text-[#9E9B93]">token</span></div>
             <div id="ultra-price-label" class="text-[11px] text-purple-300 mt-1">Narxi: keyinroq belgilanadi</div>
             <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
-              <li>• 25x maksimal token limiti</li>
-              <li class="text-[#ECEAE4] font-medium">• Dev Ultra v1 (Multi-Screen Figma + Next.js)</li>
-              <li class="text-[#ECEAE4] font-medium">• Viero Video Ultra (Full HD / 4K Kino • 8s • 3 sahna)</li>
-              <li class="text-[#ECEAE4] font-medium">• Viero Image Ultra (4K + Barcha Image Max funksiyalari)</li>
-              <li class="text-[#ECEAE4] font-medium">• Viero Chat Ultra (Strateg, 7 kunlik reja, Chuqur tahlil)</li>
-              <li class="text-[#ECEAE4] font-medium">• Office Ultra (3-in-1 Paket, Kompaniya blankasi, Grafikli 8 slayd)</li>
-              <li>• Dev Max v1 + barcha Max imkoniyatlari (Viero CLI bilan)</li>
-              <li>• Telegram bot orqali to'lov</li>
-              <li>• Chek tasdiqlangach faollashadi</li>
-              <li>• Katta Dev v1.2 & Video loyihalar</li>
-            </ul>
+  <li>• 25x maksimal token limiti</li>
+  <li class="text-[#ECEAE4] font-medium">• Helium 1.1 (qwen2.5-coder:7b)</li>
+  <li class="text-[#ECEAE4] font-medium">• Viero CLI (to'liq) + barcha Max imkoniyatlari</li>
+  <li>• Telegram bot orqali to'lov (@veiro_pay_bot)</li>
+</ul>
           </div>
           <button type="button" class="buy-tg-btn w-full py-2 rounded-lg text-xs font-medium bg-purple-600 hover:bg-purple-500 text-white transition-colors flex items-center justify-center gap-1.5" data-plan="ultra">
             <i data-lucide="send" class="w-3.5 h-3.5"></i>
@@ -13732,45 +13716,470 @@ TELEGRAM_BOT_TOKEN=
   window.vieroAskV8 = askLiveModel;
 
   // 6) Asosiy chat handlerini ushlab, eski oflayn fallbackni to'xtatish
-  function bindChatCapture() {
-    const form = document.getElementById("chat-form") || document.querySelector("form:has(#chat-input)");
-    if (!form || form.dataset.v81Capture === "1") return;
-    form.dataset.v81Capture = "1";
+  function ensureVieroChatAnimStyles() {
+  if (document.getElementById("viero-chat-anim-css")) return;
+  const st = document.createElement("style");
+  st.id = "viero-chat-anim-css";
+  st.textContent = `
+    @keyframes vieroFadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes vieroBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+    @keyframes vieroDotPulse {
+      0%, 80%, 100% { opacity: .25; transform: scale(.8); }
+      40% { opacity: 1; transform: scale(1); }
+    }
+    .viero-msg-enter { animation: vieroFadeUp .28s ease-out both; }
+    .viero-cursor {
+      display: inline-block; width: 2px; height: 1em;
+      background: #D97757; margin-left: 2px; vertical-align: -2px;
+      animation: vieroBlink .75s step-end infinite;
+    }
+    .viero-dots span {
+      display: inline-block; width: 5px; height: 5px; border-radius: 9999px;
+      background: #9E9B93; margin-right: 4px;
+      animation: vieroDotPulse 1.2s infinite ease-in-out;
+    }
+    .viero-dots span:nth-child(2) { animation-delay: .15s; }
+    .viero-dots span:nth-child(3) { animation-delay: .3s; }
+    .viero-action-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 8px;
+      color: #8E8B82; background: transparent; border: none; cursor: pointer;
+      transition: color .15s, background .15s;
+    }
+    .viero-action-btn:hover { color: #ECEAE4; background: rgba(255,255,255,0.06); }
+    .viero-action-btn.active { color: #D97757; }
+    .viero-code-block {
+      margin: 10px 0; padding: 12px 14px; border-radius: 12px;
+      background: #141413; border: 1px solid #2A2A27;
+      overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px; line-height: 1.55; color: #ECEAE4;
+      white-space: pre;
+    }
+  `;
+  document.head.appendChild(st);
+}
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
+function escapeVieroHtml(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
-      const input = form.querySelector("#chat-input, input[type='text'], textarea") || document.getElementById("chat-input");
-      const prompt = (input?.value || "").trim();
-      if (!prompt) return;
-      input.value = "";
+function renderVieroMarkdown(text) {
+  const parts = String(text || "").split(/(```[\s\S]*?```)/g);
+  return parts.map((part) => {
+    if (part.startsWith("```") && part.endsWith("```")) {
+      const inner = part.slice(3, -3).replace(/^[a-zA-Z0-9_+-]*\n/, "");
+      return `<pre class="viero-code-block"><code>${escapeVieroHtml(inner)}</code></pre>`;
+    }
+    return escapeVieroHtml(part)
+      .replace(/`([^`\n]+)`/g, `<code class="px-1.5 py-0.5 rounded bg-[#22221F] text-[#ECEAE4] text-[13px] font-mono">$1</code>`)
+      .replace(/\*\*([^*\n]+)\*\*/g, `<strong>$1</strong>`)
+      .replace(/\n/g, "<br>");
+  }).join("");
+}
 
-      const box = document.getElementById("chat-messages") || document.querySelector("#messages, .chat-messages") || form.parentElement;
-      const model = getSelectedModel();
+function makeVieroActionBar(getText, onRegenerate) {
+  const bar = document.createElement("div");
+  bar.className = "flex items-center gap-1 mt-2 opacity-0 transition-opacity duration-300";
 
-      const u = document.createElement("div");
-      u.className = "p-2.5 rounded-xl bg-[#262624] text-[#ECEAE4] ml-auto max-w-[85%] text-xs";
-      u.textContent = prompt;
-      box.appendChild(u);
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "viero-action-btn";
+  copyBtn.title = "Nusxalash";
+  copyBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+  copyBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(getText());
+      copyBtn.classList.add("active");
+      setTimeout(() => copyBtn.classList.remove("active"), 1200);
+    } catch {}
+  };
 
-      const a = document.createElement("div");
-      a.className = "p-2.5 rounded-xl bg-[#161614] border border-[#2E2E2B] text-[#D8D6CF] max-w-[90%] text-xs whitespace-pre-wrap";
-      a.innerHTML = `<span class="text-[#D97757] font-medium">[${model.name}]</span> O'ylayapman...`;
-      box.appendChild(a);
+  const regenBtn = document.createElement("button");
+  regenBtn.type = "button";
+  regenBtn.className = "viero-action-btn";
+  regenBtn.title = "Qayta javob";
+  regenBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>`;
+  regenBtn.onclick = () => onRegenerate && onRegenerate();
+
+  const ttsBtn = document.createElement("button");
+  ttsBtn.type = "button";
+  ttsBtn.className = "viero-action-btn";
+  ttsBtn.title = "O'qib berish";
+  ttsBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>`;
+  ttsBtn.onclick = () => {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(getText());
+    u.lang = "uz-UZ";
+    window.speechSynthesis.speak(u);
+  };
+
+  const likeBtn = document.createElement("button");
+  likeBtn.type = "button";
+  likeBtn.className = "viero-action-btn";
+  likeBtn.title = "Yoqdi";
+  likeBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>`;
+  likeBtn.onclick = () => likeBtn.classList.toggle("active");
+
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "button";
+  saveBtn.className = "viero-action-btn";
+  saveBtn.title = "Saqlash";
+  saveBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`;
+  saveBtn.onclick = () => saveBtn.classList.toggle("active");
+
+  bar.append(copyBtn, regenBtn, ttsBtn, likeBtn, saveBtn);
+  return bar;
+}
+
+async function typeVieroAnswer(targetEl, fullText, box) {
+  const text = String(fullText || "");
+  if (text.length === 0) {
+    targetEl.innerHTML = "";
+    return;
+  }
+  const chunk = Math.max(2, Math.ceil(text.length / 85));
+  let i = 0;
+  while (i < text.length) {
+    i = Math.min(text.length, i + chunk);
+    targetEl.innerHTML = renderVieroMarkdown(text.slice(0, i)) + `<span class="viero-cursor"></span>`;
+    box.scrollTop = box.scrollHeight;
+    await new Promise(r => setTimeout(r, 16));
+  }
+  targetEl.innerHTML = renderVieroMarkdown(text);
+  box.scrollTop = box.scrollHeight;
+}
+
+function saveVieroChatState(chat, promptText) {
+  try {
+    if (!chat) return;
+    if ((!chat.title || /^yangi/i.test(String(chat.title).trim())) && promptText) {
+      chat.title = String(promptText).slice(0, 42);
+    }
+    if (typeof persistChatsLocal === "function") persistChatsLocal();
+    if (typeof renderChatList === "function") renderChatList();
+    if (typeof updateNewChatButtonState === "function") updateNewChatButtonState();
+    if (typeof fbDb !== "undefined" && fbDb && typeof fbAuth !== "undefined" && fbAuth && fbAuth.currentUser && chat.id) {
+      fbDb.collection("users").doc(fbAuth.currentUser.uid).collection("chats").doc(chat.id).set({
+        title: chat.title || "",
+        folder: chat.folder || "",
+        pinned: !!chat.pinned,
+        messages: typeof slimChats === "function" ? (slimChats([chat], 1, 40, 20000)[0]?.messages || chat.messages) : chat.messages,
+        updatedAt: new Date().toISOString(),
+      }, { merge: true }).catch(() => {});
+    }
+  } catch (_) {}
+}
+
+function isVieroFigmaPrompt(prompt) {
+  const s = String(prompt || "");
+  if (/(figmada\s*emas|figma\s*emas|oddiy\s*kod|faqat\s*kod|dizayn\s*kodi|maket\s*emas|preview\s*emas)/i.test(s)) {
+    return false;
+  }
+  return /(figma|dizayn|maket|ui\s*dizayn|ux\s*dizayn|wireframe|prototype|landing\s*page|ekran\s*dizayn|sayt\s*dizayn|interfeys|sahifa\s*dizayn)/i.test(s);
+}
+
+function isVieroMaxOrUltra(model) {
+  const tier = String(model?.tier || "").toLowerCase();
+  const name = String(model?.name || "").toLowerCase();
+  return tier === "max" || tier === "ultra" || name.includes("vortex") || name.includes("helium");
+}
+
+function extractVieroHtmlCode(text) {
+  const raw = String(text || "");
+  const m = raw.match(/```(?:html|htm)?\s*([\s\S]*?)```/i);
+  if (m && m[1] && m[1].trim().length > 20) return m[1].trim();
+  if (/<(!doctype|html|div|section|header|main)\b/i.test(raw)) return raw.trim();
+  return "";
+}
+
+function createVieroFigmaCard(htmlCode, modelName, onApprove, onRegenerate) {
+  const card = document.createElement("div");
+  card.className = "my-3 rounded-2xl border border-[#2E2E2B] bg-[#141413] overflow-hidden shadow-lg";
+
+  const head = document.createElement("div");
+  head.className = "flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-[#262624] bg-[#1A1A18]";
+  head.innerHTML = `
+    <div class="flex items-center gap-2 text-xs text-[#ECEAE4] font-medium">
+      <span class="inline-block w-2 h-2 rounded-full bg-[#D97757]"></span>
+      <span>Figma Preview</span>
+      <span class="text-[#8E8B82] font-normal">• ${escapeVieroHtml(modelName)}</span>
+    </div>
+    <div class="flex items-center gap-1">
+      <button type="button" data-view="desktop" class="px-2 py-1 rounded-md text-[11px] bg-[#2A2A27] text-[#ECEAE4]">Desktop</button>
+      <button type="button" data-view="mobile" class="px-2 py-1 rounded-md text-[11px] text-[#9E9B93] hover:text-[#ECEAE4]">Mobile</button>
+    </div>
+  `;
+
+  const frameWrap = document.createElement("div");
+  frameWrap.className = "flex justify-center bg-[#0F0F0E] p-3";
+
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("sandbox", "allow-scripts");
+  iframe.className = "w-full h-[380px] rounded-xl border border-[#262624] bg-white transition-all duration-300";
+  const doc = /<html/i.test(htmlCode)
+    ? htmlCode
+    : `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="https://cdn.tailwindcss.com"><\/script></head><body class="bg-slate-950 text-white">${htmlCode}</body></html>`;
+  iframe.srcdoc = doc;
+  frameWrap.appendChild(iframe);
+
+  const foot = document.createElement("div");
+  foot.className = "flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-t border-[#262624] bg-[#181816]";
+  foot.innerHTML = `<span class="text-[11px] text-[#9E9B93]">Dizayn ma'qul bo'lsa, tasdiqlang — toza kodga aylantirib beraman.</span>`;
+
+  const btns = document.createElement("div");
+  btns.className = "flex items-center gap-2";
+
+  const regenBtn = document.createElement("button");
+  regenBtn.type = "button";
+  regenBtn.className = "px-3 py-1.5 rounded-lg text-xs border border-[#383834] text-[#ECEAE4] hover:bg-[#262624] transition";
+  regenBtn.textContent = "Boshqa variant";
+  regenBtn.onclick = () => onRegenerate && onRegenerate();
+
+  const approveBtn = document.createElement("button");
+  approveBtn.type = "button";
+  approveBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#D97757] text-white hover:opacity-90 transition";
+  approveBtn.textContent = "Tasdiqlash — Kodga aylantirish";
+  approveBtn.onclick = () => {
+    approveBtn.disabled = true;
+    approveBtn.textContent = "Tasdiqlandi ✓";
+    approveBtn.classList.add("opacity-70");
+    onApprove && onApprove(doc);
+  };
+
+  btns.append(regenBtn, approveBtn);
+  foot.appendChild(btns);
+
+  head.querySelectorAll("button[data-view]").forEach((b) => {
+    b.onclick = () => {
+      const mobile = b.dataset.view === "mobile";
+      iframe.style.width = mobile ? "390px" : "100%";
+      head.querySelectorAll("button[data-view]").forEach((x) => {
+        x.className = x === b
+          ? "px-2 py-1 rounded-md text-[11px] bg-[#2A2A27] text-[#ECEAE4]"
+          : "px-2 py-1 rounded-md text-[11px] text-[#9E9B93] hover:text-[#ECEAE4]";
+      });
+    };
+  });
+
+  card.append(head, frameWrap, foot);
+  return card;
+}
+
+function createVieroCodeDownloadBar(code) {
+  const wrap = document.createElement("div");
+  wrap.className = "flex items-center gap-2 mt-2";
+
+  const dl = document.createElement("button");
+  dl.type = "button";
+  dl.className = "px-3 py-1.5 rounded-lg text-xs border border-[#383834] text-[#ECEAE4] hover:bg-[#262624] transition";
+  dl.textContent = "index.html yuklab olish";
+  dl.onclick = () => {
+    const blob = new Blob([code], { type: "text/html;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "viero_design.html";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  wrap.appendChild(dl);
+  return wrap;
+}
+
+function hideVieroWelcomeState() {
+  const candidates = [
+    document.getElementById("welcome-screen"),
+    document.getElementById("chat-welcome"),
+    document.getElementById("empty-state"),
+    document.getElementById("greeting"),
+    document.querySelector(".welcome-screen, .chat-welcome, .empty-chat"),
+  ];
+  candidates.forEach((el) => {
+    if (el) el.classList.add("hidden");
+  });
+  // Agar box ichida greeting blok qolgan bo'lsa ham yashiramiz
+  const box = document.getElementById("chat-messages");
+  if (box) {
+    box.classList.remove("hidden");
+    Array.from(box.children).forEach((ch) => {
+      if (ch.dataset && (ch.dataset.welcome === "1" || /salom|qanday yordam/i.test((ch.textContent || "").trim()) && ch.classList.contains("text-center"))) {
+        ch.classList.add("hidden");
+      }
+    });
+  }
+}
+
+function bindChatCapture() {
+  ensureVieroChatAnimStyles();
+  const form = document.getElementById("chat-form") || document.querySelector("form:has(#chat-input)");
+  if (!form || form.dataset.v81Capture === "1") return;
+  form.dataset.v81Capture = "1";
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    if (form.dataset.vieroBusy === "1") return;
+
+    const input = form.querySelector("#chat-input, input[type='text'], textarea") || document.getElementById("chat-input");
+    const prompt = (input?.value || "").trim();
+    if (!prompt) return;
+    input.value = "";
+    form.dataset.vieroBusy = "1";
+
+    const box = document.getElementById("chat-messages") || document.querySelector("#messages, .chat-messages") || form.parentElement;
+    const model = typeof getSelectedModel === "function" ? getSelectedModel() : { name: "Neon 1.1", tier: "standart" };
+
+    // Yangi chat oynasini darhol yashirib, haqiqiy chatni ochish
+    hideVieroWelcomeState();
+
+    // 0) Xabarni xotiraga FAQAT 1 marta qo'shish (avval "..." qolib ketganlarini tozalab)
+    let activeChat = null;
+    let aiBubbleObj = null;
+    try {
+      if (typeof getActiveChat === "function") {
+        activeChat = getActiveChat();
+        if (activeChat && Array.isArray(activeChat.messages)) {
+          // Agar oxirida tugallanmagan "..." qolgan bo'lsa tozalaymiz
+          while (
+            activeChat.messages.length > 0 &&
+            activeChat.messages[activeChat.messages.length - 1]?.role === "ai" &&
+            activeChat.messages[activeChat.messages.length - 1]?.text === "..."
+          ) {
+            activeChat.messages.pop();
+          }
+          activeChat.messages.push({ role: "user", text: prompt });
+          aiBubbleObj = { role: "ai", text: "..." };
+          activeChat.messages.push(aiBubbleObj);
+          // Sidebarda chat darhol ko'rinsin (lekin "..." ni Firestore ga hali yubormaymiz)
+          if ((!activeChat.title || /^yangi/i.test(String(activeChat.title).trim())) && prompt) {
+            activeChat.title = String(prompt).slice(0, 42);
+          }
+          if (typeof renderChatList === "function") renderChatList();
+          if (typeof updateNewChatButtonState === "function") updateNewChatButtonState();
+        }
+      }
+    } catch (_) {}
+
+    // 1) Savol — shrink-0 bilan, siqilmaydigan, o'ng tarafda bubble
+    const uWrap = document.createElement("div");
+    uWrap.className = "flex justify-end w-full max-w-3xl mx-auto px-4 mt-5 mb-2 shrink-0 viero-msg-enter";
+    const u = document.createElement("div");
+    u.className = "inline-block w-fit max-w-[80%] px-4 py-2.5 rounded-2xl bg-[#2A2A27] text-[#ECEAE4] text-[15px] leading-relaxed break-words";
+    u.textContent = prompt;
+    uWrap.appendChild(u);
+    box.appendChild(uWrap);
+
+    // 2) AI javobi — shrink-0 bilan, siqilmaydigan, ramkasiz toza matn + ikonkalar qatori
+    const aWrap = document.createElement("div");
+    aWrap.className = "w-full max-w-3xl mx-auto px-4 mb-6 shrink-0 viero-msg-enter";
+    const body = document.createElement("div");
+    body.className = "text-[#ECEAE4] text-[15.5px] leading-7 font-normal break-words";
+    body.innerHTML = `<div class="viero-dots py-1"><span></span><span></span><span></span></div>`;
+
+    let latestText = "";
+    const bar = makeVieroActionBar(() => latestText, () => runAnswer(false));
+    aWrap.append(body, bar);
+    box.appendChild(aWrap);
+    box.scrollTop = box.scrollHeight;
+
+    const runAnswer = async (isVariant = false) => {
+      body.innerHTML = `<div class="viero-dots py-1"><span></span><span></span><span></span></div>`;
+      bar.style.opacity = "0";
       box.scrollTop = box.scrollHeight;
+
+      const wantsFigma = isVieroFigmaPrompt(prompt);
+
+      if (wantsFigma && !isVieroMaxOrUltra(model)) {
+        latestText = "Figma Dizayn → Kod funksiyasi faqat Max (Vortex 1.1) va Ultra (Helium 1.1) tariflarida ishlaydi.";
+        if (aiBubbleObj) { aiBubbleObj.text = latestText; saveVieroChatState(activeChat, prompt); }
+        await typeVieroAnswer(body, latestText, box);
+        bar.style.opacity = "1";
+        return;
+      }
 
       try {
-        const res = await askLiveModel(prompt);
-        a.innerHTML = `<span class="text-[#D97757] font-medium">[${res.model.name}]</span> ${res.text.replace(/</g, "&lt;")}`;
-      } catch (err) {
-        a.innerHTML = `<span class="text-rose-400 font-medium">[${model.name}]</span> Xato: ${err.message}`;
-      }
-      box.scrollTop = box.scrollHeight;
-    }, true);
-  }
+        if (wantsFigma && isVieroMaxOrUltra(model)) {
+          const designPrompt =
+            `Sen professional Figma UI/UX dizaynersisan. Quyidagi talab uchun avval FAQAT bitta to'liq ishlaydigan HTML/CSS (Tailwind CDN bilan) dizayn maketini \`\`\`html blokida yarat.\n` +
+            (isVariant ? "Avvalgisidan boshqacha rang va kompozitsiyada yangi variant chiz.\n" : "") +
+            `Talab: ${prompt}`;
 
-  // 7) Sahifada qolib ketgan "Auto v1 → Viero Dev" oflayn yozuvlarini almashtirish
+          const res = await askLiveModel(designPrompt);
+          const htmlCode = extractVieroHtmlCode(res.text || "");
+          if (htmlCode) {
+            latestText = res.text || "";
+            if (aiBubbleObj) { aiBubbleObj.text = latestText; saveVieroChatState(activeChat, prompt); }
+            body.innerHTML = `<div class="text-[#ECEAE4] text-[15px] mb-2">Dizayn maketi tayyor. Ma'qul bo'lsa tasdiqlang — kodga aylantirib beraman:</div>`;
+
+            const card = createVieroFigmaCard(
+              htmlCode,
+              res.model?.name || model.name,
+              async (approvedDoc) => {
+                const cWrap = document.createElement("div");
+                cWrap.className = "w-full max-w-3xl mx-auto px-4 mb-6 shrink-0 viero-msg-enter";
+                const cBody = document.createElement("div");
+                cBody.className = "text-[#ECEAE4] text-[15px] leading-7 break-words";
+                const codeMd = "Tasdiqlangan dizayn kodi tayyor:\n```html\n" + approvedDoc + "\n```";
+                await typeVieroAnswer(cBody, codeMd, box);
+                cWrap.appendChild(cBody);
+                cWrap.appendChild(createVieroCodeDownloadBar(approvedDoc));
+                cWrap.appendChild(makeVieroActionBar(() => approvedDoc, null));
+                box.appendChild(cWrap);
+                if (activeChat && Array.isArray(activeChat.messages)) {
+                  activeChat.messages.push({ role: "ai", text: codeMd });
+                  saveVieroChatState(activeChat, prompt);
+                }
+                box.scrollTop = box.scrollHeight;
+              },
+              () => runAnswer(true)
+            );
+            body.appendChild(card);
+            bar.style.opacity = "1";
+            box.scrollTop = box.scrollHeight;
+            return;
+          }
+        }
+
+        const res = await askLiveModel(prompt);
+        latestText = res.text || "";
+        if (aiBubbleObj) {
+          aiBubbleObj.text = latestText;
+          saveVieroChatState(activeChat, prompt);
+        }
+        await typeVieroAnswer(body, latestText, box);
+      } catch (err) {
+        console.error("[Viero]", err);
+        latestText = "Kechirasiz, hozir javob berishda vaqtinchalik uzilish yuz berdi. Iltimos, birozdan keyin qayta urinib ko'ring.";
+        if (aiBubbleObj) {
+          aiBubbleObj.text = latestText;
+          saveVieroChatState(activeChat, prompt);
+        }
+        body.innerHTML = `<span class="text-[#B8B5AD]">${escapeVieroHtml(latestText)}</span>`;
+      }
+      bar.style.opacity = "1";
+      box.scrollTop = box.scrollHeight;
+    };
+
+    try {
+      await runAnswer(false);
+    } finally {
+      form.dataset.vieroBusy = "0";
+    }
+  }, true);
+}
+
+// 7) Sahifada qolib ketgan "Auto v1 → Viero Dev" oflayn yozuvlarini almashtirish
   function cleanOldText() {
     document.querySelectorAll("div, span, p, button").forEach(el => {
       if (el.children.length === 0 && /\[Auto v1 → Viero Dev\]|lokal bilimlar bazasidan javob|Men Dev v1 mahalliy AI modeliman/i.test(el.textContent || "")) {
@@ -13810,5 +14219,25 @@ TELEGRAM_BOT_TOKEN=
 })();
 </script>
 <!-- ==================== VIERO V8.1 PATCH END ==================== -->
+<script id="viero-clean-pricing-boxes">
+(function () {
+  function removeInjectedPricingModelBoxes() {
+    document.querySelectorAll("div").forEach((el) => {
+      if (el.id === "chat-messages" || el.id === "chat-form") return;
+      if (el.querySelector("#chat-input, #chat-form, textarea")) return;
+      if (el.closest("#chat-form")) return;
+      // Faqat Max tarif kartasi (Ommabop) ichidagi eski ramkalarni o'chirish
+      const card = el.closest("div.rounded-2xl, div.rounded-xl");
+      if (!card || !(card.textContent || "").includes("Ommabop")) return;
+      const t = (el.textContent || "").trim();
+      if (t.includes("qwen3:4b") && t.includes("deepseek-r1:8b") && el.children.length >= 2 && el.children.length <= 6) {
+        el.remove();
+      }
+    });
+  }
+  removeInjectedPricingModelBoxes();
+  setInterval(removeInjectedPricingModelBoxes, 800);
+})();
+</script>
 </body>
 </html>
