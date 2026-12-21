@@ -19,12 +19,7 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 ADMIN_CHAT_ID = os.environ.get("ADMIN_CHAT_ID", "").strip()
 CARD_NUMBER = os.environ.get("CARD_NUMBER", "8600 0000 0000 0000 (Karta egasi)")
 VIERO_API_URL = os.environ.get("VIERO_API_URL", "http://viero-app:8000").rstrip("/")
-BOT_API_SECRET = (
-    os.environ.get("VIERO_BOT_SECRET")
-    or os.environ.get("VIERO_SECRET_KEY")
-    or os.environ.get("VIERO_SECRET")
-    or ""
-).strip()
+BOT_API_SECRET = os.environ.get("VIERO_BOT_SECRET", "").strip()
 SITE_URL = os.environ.get("VIERO_SITE_URL", "https://viero.uz").rstrip("/")
 
 PLAN_TITLES = {
@@ -128,8 +123,10 @@ def send_plan_card_info(chat_id: int, plan_key: str, link_token: str) -> None:
 
 
 def handle_start(chat_id: int, arg: str) -> None:
-    if arg.startswith("buy_"):
-        token = arg[4:].strip()
+    raw = (arg or "").strip()
+    low = raw.lower()
+    if low.startswith("buy_"):
+        token = raw[4:].strip()
         if not token:
             send_message(chat_id, "Havola to'liq emas. Saytdan tarifni qayta tanlang.", site_keyboard())
             return
@@ -146,12 +143,15 @@ def handle_start(chat_id: int, arg: str) -> None:
         if plan_key not in PLAN_TITLES:
             send_message(chat_id, "Tarif turi noto'g'ri. Saytdan Max yoki Ultra ni qayta tanlang.", site_keyboard())
             return
+        if status == "expired":
+            send_message(chat_id, "Bu to'lov havolasi muddati tugagan. Saytdan yangi havola oling.", site_keyboard())
+            return
         if status != "pending":
             send_message(chat_id, "Bu to'lov havolasi allaqachon ishlatilgan. Yangi tarif uchun saytdan qayta boshlang.", site_keyboard())
             return
         send_plan_card_info(chat_id, plan_key, token)
         return
-    if arg == "support":
+    if low == "support":
         send_message(chat_id, "Qo'llab-quvvatlash uchun saytdagi Support bo'limidagi murojaatni yuboring.")
         return
     send_message(
@@ -214,7 +214,7 @@ def handle_update(update: dict) -> None:
             code, resp = api_request(
                 "POST",
                 "/api/telegram/payment-approved",
-                {"token": token, "action": action, "telegram_chat_id": str(from_id)},
+                {"token": token, "action": action, "telegram_chat_id": str(target_chat)},
             )
         except Exception:
             answer_callback(cb_id, "Server bilan aloqa yo'q")
@@ -253,7 +253,7 @@ def handle_update(update: dict) -> None:
     text = (msg.get("text") or "").strip()
     if text.startswith("/start"):
         parts = text.split(maxsplit=1)
-        arg = parts[1].strip().lower() if len(parts) > 1 else ""
+        arg = parts[1].strip() if len(parts) > 1 else ""
         handle_start(chat_id, arg)
         return
     if "photo" in msg or "document" in msg:

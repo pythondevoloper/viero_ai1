@@ -63,8 +63,26 @@ def main(argv: list[str] | None = None) -> None:
         print(f"viero {__version__}")
         return
 
+    direct_allowed = os.environ.get("VIERO_ALLOW_DIRECT_TUNNEL", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    if not direct_allowed and not os.environ.get("VIERO_MODEL_URL", "").strip():
+        print(
+            "Viero CLI endi backend litsenziyasi orqali ishlaydi. "
+            "Saytdan viero_cli.py ni yuklab oling: https://viero.uz/viero_cli.py",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     if args.model_url:
-        print(fetch_model_url(force=True))
+        try:
+            print(fetch_model_url(force=True))
+        except Exception as e:
+            print(f"Xato: {e}", file=sys.stderr)
+            sys.exit(1)
         return
 
     text = " ".join(args.prompt).strip()

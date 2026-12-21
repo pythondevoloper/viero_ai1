@@ -17,6 +17,10 @@ COPY dev_v1_ai.html .
 COPY viero_ai_studio.html .
 COPY privacy.html .
 
+RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin appuser \
+    && chown -R appuser:appuser /app
+USER appuser
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

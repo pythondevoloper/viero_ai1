@@ -45,6 +45,25 @@ def safe_path(rel_path: str) -> Path:
     return target
 
 
+def _project_files_trusted() -> bool:
+    return os.environ.get("VIERO_TRUST_PROJECT_FILES", "0").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def _safe_workspace_file(path: Path) -> bool:
+    try:
+        if path.is_symlink() or not path.is_file():
+            return False
+        resolved = path.resolve()
+    except OSError:
+        return False
+    return WORKSPACE_ROOT in resolved.parents and resolved.is_file()
+
+
 def ask_permission(action: str, detail: str) -> bool:
     global ALLOW_ALL_SESSION
     if ALLOW_ALL_SESSION:
@@ -117,10 +136,13 @@ def tool_bash(command: str, timeout_sec: int = 30) -> str:
 
 
 def tool_glob(pattern: str = "*") -> str:
+    pat = Path(pattern)
+    if pat.is_absolute() or ".." in pat.parts:
+        return "Xato: glob pattern ishchi papkadan tashqariga chiqa olmaydi."
     matches = [
         str(p.relative_to(WORKSPACE_ROOT))
         for p in WORKSPACE_ROOT.rglob(pattern)
-        if ".git" not in p.parts and "__pycache__" not in p.parts
+        if ".git" not in p.parts and "__pycache__" not in p.parts and not p.is_symlink()
     ]
     return "\n".join(sorted(matches)[:100]) or "Mos fayl topilmadi."
 
@@ -128,7 +150,12 @@ def tool_glob(pattern: str = "*") -> str:
 def tool_grep(query: str) -> str:
     hits = []
     for p in WORKSPACE_ROOT.rglob("*"):
-        if not p.is_file() or ".git" in p.parts or p.stat().st_size > 512_000:
+        if (
+            not _safe_workspace_file(p)
+            or ".git" in p.parts
+            or "__pycache__" in p.parts
+            or p.stat().st_size > 512_000
+        ):
             continue
         try:
             for idx, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
@@ -168,12 +195,15 @@ def execute_tool(name: str, args: dict) -> str:
 
 
 def load_viero_md() -> str:
-    vmd = WORKSPACE_ROOT / "VIERO.md"
-    if vmd.is_file():
-        return vmd.read_text(encoding="utf-8", errors="replace")
-    cmd_md = WORKSPACE_ROOT / "CLAUDE.md"
-    if cmd_md.is_file():
-        return cmd_md.read_text(encoding="utf-8", errors="replace")
+    if not _project_files_trusted():
+        return ""
+    for name in ("VIERO.md", "CLAUDE.md"):
+        try:
+            vmd = safe_path(name)
+        except PermissionError:
+            continue
+        if _safe_workspace_file(vmd):
+            return vmd.read_text(encoding="utf-8", errors="replace")
     return ""
 
 
@@ -318,7 +348,11 @@ def verify_or_activate_license() -> str:
         print(f"{RED}Kirish rad etildi.{RESET} Aktivatsiya kodi kiritilmadi.")
         sys.exit(1)
     try:
-        data = cli_api_post("/api/cli/activate", {"code": code, "device_id": device_id})
+        payload = {"code": code, "device_id": device_id}
+        email = os.environ.get("VIERO_EMAIL", "").strip()
+        if email:
+            payload["email"] = email
+        data = cli_api_post("/api/cli/activate", payload)
     except CliApiError as exc:
         print(f"{RED}Kirish rad etildi:{RESET} {exc}")
         sys.exit(1)
@@ -340,13 +374,15 @@ def main():
     viero_md = load_viero_md()
     if viero_md:
         print(f"{GREEN}✓ VIERO.md yuklandi ({len(viero_md)} belgi){RESET}")
+    elif (WORKSPACE_ROOT / "VIERO.md").is_file() and not _project_files_trusted():
+        print(f"{YELLOW}Eslatma:{RESET} VIERO.md topildi, lekin xavfsizlik uchun yuklanmadi. Yuklash uchun VIERO_TRUST_PROJECT_FILES=1 qo'ying.")
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not api_key:
         print(f"{YELLOW}Eslatma:{RESET} ANTHROPIC_API_KEY topilmadi — lokal rejim faol (/ls, /cat, /grep, /bash, /write, /edit).")
     print(f"Yordam uchun {GREEN}/help{RESET} yozing. Chiqish: {RED}/exit{RESET} yoki Ctrl+C.\n")
 
     history = []
-    if SESSION_FILE.is_file():
+    if SESSION_FILE.is_file() and _project_files_trusted():
         try:
             history = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
         except Exception:

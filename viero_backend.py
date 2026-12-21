@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import calendar
+import codecs
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -30,12 +33,7 @@ GITHUB_RAW = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/{BRANCH}"
 
 _raw_secret = os.environ.get("VIERO_SECRET_KEY") or os.environ.get("VIERO_SECRET")
 APP_SECRET = (_raw_secret or secrets.token_urlsafe(48)).encode("utf-8")
-BOT_API_SECRET = (
-    os.environ.get("VIERO_BOT_SECRET")
-    or os.environ.get("VIERO_SECRET_KEY")
-    or os.environ.get("VIERO_SECRET")
-    or ""
-)
+BOT_API_SECRET = os.environ.get("VIERO_BOT_SECRET", "").strip()
 TELEGRAM_LINK_TTL_SECONDS = int(os.environ.get("TELEGRAM_LINK_TTL_SECONDS", "86400"))
 TELEGRAM_BOT_USERNAME = (
     os.environ.get("TELEGRAM_BOT_USERNAME")
@@ -74,6 +72,27 @@ _raw_admin_hosts = (
     or "admin.viero.uz,localhost,127.0.0.1"
 )
 ADMIN_HOSTS = {h.strip().lower() for h in _raw_admin_hosts.split(",") if h.strip()}
+
+_raw_trusted_proxies = os.environ.get(
+    "VIERO_TRUSTED_PROXIES",
+    "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",
+)
+
+
+def _parse_proxy_networks(value: str) -> list[ipaddress._BaseNetwork]:
+    networks: list[ipaddress._BaseNetwork] = []
+    for item in (value or "").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            continue
+    return networks
+
+
+TRUSTED_PROXY_NETWORKS = _parse_proxy_networks(_raw_trusted_proxies)
 
 _default_origins = [
     "https://viero.uz",
@@ -147,6 +166,7 @@ TIER_TO_MODEL = {
 try:
     from sqlalchemy import (
         Boolean,
+        case,
         Column,
         DateTime,
         ForeignKey,
@@ -405,19 +425,39 @@ def plan_name(plan_key: str | None) -> str:
     return PLANS[canonical_plan(plan_key)]["name"]
 
 
+def _parse_ip(value: str) -> ipaddress._BaseAddress | None:
+    try:
+        return ipaddress.ip_address((value or "").strip())
+    except ValueError:
+        return None
+
+
+def _is_trusted_proxy(addr: ipaddress._BaseAddress) -> bool:
+    return any(addr in network for network in TRUSTED_PROXY_NETWORKS)
+
+
 def client_ip(request: Request) -> str:
+    remote = request.client.host if request.client else "unknown"
+    remote_ip = _parse_ip(remote)
+    if remote_ip is not None and not _is_trusted_proxy(remote_ip):
+        return str(remote_ip)
     xri = request.headers.get("x-real-ip", "").strip()
-    if xri:
-        return xri
+    parsed = _parse_ip(xri)
+    if parsed is not None:
+        return str(parsed)
     xff = request.headers.get("x-forwarded-for", "")
     if xff:
         parts = [p.strip() for p in xff.split(",") if p.strip()]
         if parts:
-            return parts[-1]
-    return request.client.host if request.client else "unknown"
+            parsed = _parse_ip(parts[-1])
+            if parsed is not None:
+                return str(parsed)
+    return str(remote_ip) if remote_ip is not None else remote
 
 
 def check_rate(request: Request) -> None:
+    if getattr(request.state, "rate_checked", False):
+        return
     ip = client_ip(request)
     now = time.time()
     window = [t for t in _rate.get(ip, []) if now - t < RATE_WINDOW]
@@ -427,6 +467,7 @@ def check_rate(request: Request) -> None:
         )
     window.append(now)
     _rate[ip] = window
+    request.state.rate_checked = True
     if len(_rate) > 2048:
         stale_before = now - max(RATE_WINDOW * 5, 300)
         for key in [k for k, v in _rate.items() if not v or v[-1] < stale_before]:
@@ -437,10 +478,28 @@ def check_rate(request: Request) -> None:
             )
             for key, _ in oldest[: len(_rate) - 2048]:
                 _rate.pop(key, None)
-        if len(_admin_failures) > 2048:
-            for key, rec in list(_admin_failures.items()):
-                if rec.get("locked_until", 0) and rec["locked_until"] < now - 300:
-                    _admin_failures.pop(key, None)
+
+
+def _should_rate_limit(path: str) -> bool:
+    return (
+        path == "/viero_cli.py"
+        or path.startswith("/api/")
+        or path.startswith("/admin/")
+    )
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    if request.method != "OPTIONS" and _should_rate_limit(request.url.path):
+        try:
+            check_rate(request)
+        except HTTPException as exc:
+            message = exc.detail if isinstance(exc.detail, str) else "Xato"
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"ok": False, "error": message, "detail": message},
+            )
+    return await call_next(request)
 
 
 def hash_password(password: str, salt: bytes | None = None) -> str:
@@ -521,6 +580,18 @@ def resolve_html_path() -> str:
         if c and Path(c).is_file():
             return c
     return "/app/viero_ai_studio.html"
+
+
+def resolve_privacy_path() -> str | None:
+    candidates = [
+        os.environ.get("VIERO_PRIVACY", ""),
+        "/app/privacy.html",
+        "privacy.html",
+    ]
+    for c in candidates:
+        if c and Path(c).is_file():
+            return c
+    return None
 
 
 async def get_tunnel_url(model_info: dict[str, Any]) -> str | None:
@@ -650,6 +721,10 @@ def verify_firebase_id_token(id_token: str) -> dict[str, Any]:
 
 
 def enforce_plan_expiry(user: User, db: Session) -> bool:  # type: ignore[valid-type]
+    locked = db.query(User).filter(User.id == user.id).with_for_update().first()
+    if locked is None:
+        return False
+    user = locked
     plan_key = canonical_plan(user.plan_key)
     if plan_key == "standart" or user.plan_expires_at is None:
         return False
@@ -699,6 +774,10 @@ def required_tier_for_spend_model(resolved: str) -> int | None:
 
 
 def check_and_apply_monthly_reset(user: User, db: Session) -> bool:  # type: ignore[valid-type]
+    locked = db.query(User).filter(User.id == user.id).with_for_update().first()
+    if locked is None:
+        return False
+    user = locked
     now = utcnow()
     last_day = calendar.monthrange(now.year, now.month)[1]
     month_key = f"{now.year}-{now.month:02d}"
@@ -737,6 +816,7 @@ def _user_from_firebase_payload(db: Session, payload: dict[str, Any]) -> User:  
         raise HTTPException(status_code=401, detail="Firebase tokenida email yo'q")
 
     user = db.query(User).filter(User.firebase_uid == uid).first()
+    changed = False
     if not user:
         user = db.query(User).filter(User.email == email).first()
         if user:
@@ -745,6 +825,7 @@ def _user_from_firebase_payload(db: Session, payload: dict[str, Any]) -> User:  
                     status_code=409, detail="Bu email boshqa hisobga bog'langan"
                 )
             user.firebase_uid = uid
+            changed = True
         else:
             user = User(
                 email=email,
@@ -755,36 +836,41 @@ def _user_from_firebase_payload(db: Session, payload: dict[str, Any]) -> User:  
                 tokens=PLANS["standart"]["tokens"],
             )
             db.add(user)
+            changed = True
     if user.full_name == "Foydalanuvchi" and payload.get("name"):
         user.full_name = str(payload["name"])[:120]
+        changed = True
     plan_key = canonical_plan(user.plan_key)
     if user.plan_key != plan_key:
         user.plan_key = plan_key
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        user = db.query(User).filter(User.firebase_uid == uid).first()
-        if not user:
-            user = db.query(User).filter(User.email == email).first()
-            if user:
-                if user.firebase_uid and user.firebase_uid != uid:
+        changed = True
+    if changed:
+        try:
+            db.commit()
+            db.refresh(user)
+        except IntegrityError:
+            db.rollback()
+            user = db.query(User).filter(User.firebase_uid == uid).first()
+            if not user:
+                user = db.query(User).filter(User.email == email).first()
+                if user:
+                    if user.firebase_uid and user.firebase_uid != uid:
+                        raise HTTPException(
+                            status_code=409, detail="Bu email boshqa hisobga bog'langan"
+                        )
+                    user.firebase_uid = uid
+                    try:
+                        db.commit()
+                        db.refresh(user)
+                    except IntegrityError:
+                        db.rollback()
+                        user = None
+                if not user:
                     raise HTTPException(
                         status_code=409, detail="Bu email boshqa hisobga bog'langan"
                     )
-                user.firebase_uid = uid
-                try:
-                    db.commit()
-                except IntegrityError:
-                    db.rollback()
-                    user = None
-            if not user:
-                raise HTTPException(
-                    status_code=409, detail="Bu email boshqa hisobga bog'langan"
-                )
-        else:
-            db.refresh(user)
-    db.refresh(user)
+            else:
+                db.refresh(user)
     enforce_plan_expiry(user, db)
     check_and_apply_monthly_reset(user, db)
     return user
@@ -857,6 +943,63 @@ def _hash_value(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+EFFORT_LEVELS = {"low": "Low", "medium": "Medium", "high": "High"}
+VIDEO_QUALITY_RANK = {"std": 0, "plus": 1, "ultra": 2, "ultra4k": 2}
+IMAGE_QUALITY_RANK = {"std": 0, "plus": 1, "ultra": 2}
+SPEND_ALLOWED_MODELS = {
+    "auto",
+    "chat",
+    "dev",
+    "dev_plus",
+    "dev_ultra",
+    "free",
+    "helium",
+    "helium 1.1",
+    "image",
+    "neon",
+    "neon 1.1",
+    "office",
+    "social",
+    "standard",
+    "standart",
+    "video",
+    "vortex",
+    "vortex 1.1",
+}
+
+
+def normalize_spend_options(
+    plan_key: str,
+    resolved: str,
+    effort: str,
+    video_quality: str,
+    image_quality: str,
+) -> tuple[str, str, str]:
+    effort_value = EFFORT_LEVELS.get((effort or "Medium").strip().lower())
+    if effort_value is None:
+        raise HTTPException(status_code=400, detail="Effort qiymati noto'g'ri")
+    plan = canonical_plan(plan_key)
+    if resolved == "video":
+        quality = (video_quality or "std").strip().lower()
+        if quality not in VIDEO_QUALITY_RANK:
+            raise HTTPException(status_code=400, detail="Video sifati noto'g'ri")
+        if PLAN_TIER_RANK.get(plan, 0) < VIDEO_QUALITY_RANK[quality]:
+            raise HTTPException(
+                status_code=403, detail="Bu video sifati uchun tarifingiz yetarli emas"
+            )
+        return effort_value, quality, ""
+    if resolved == "image":
+        quality = (image_quality or "std").strip().lower()
+        if quality not in IMAGE_QUALITY_RANK:
+            raise HTTPException(status_code=400, detail="Rasm sifati noto'g'ri")
+        if PLAN_TIER_RANK.get(plan, 0) < IMAGE_QUALITY_RANK[quality]:
+            raise HTTPException(
+                status_code=403, detail="Bu rasm sifati uchun tarifingiz yetarli emas"
+            )
+        return effort_value, "", quality
+    return effort_value, "", ""
+
+
 def token_cost_for(
     plan_key: str,
     model: str,
@@ -866,7 +1009,9 @@ def token_cost_for(
 ) -> int:
     plan = canonical_plan(plan_key)
     resolved = (model or "").strip().lower()
-    effort = (effort or "Medium").strip()
+    effort = EFFORT_LEVELS.get((effort or "Medium").strip().lower(), "Medium")
+    video_quality = (video_quality or "std").strip().lower()
+    image_quality = (image_quality or "std").strip().lower()
 
     if resolved == "video":
         if plan == "ultra" and video_quality == "ultra4k":
@@ -895,16 +1040,16 @@ def token_cost_for(
             return 40
         return 25
     if resolved == "dev_ultra":
-        return {"Low": 30, "Medium": 45, "High": 65}.get(effort, 90)
+        return {"Low": 30, "Medium": 45, "High": 65}[effort]
     if resolved == "dev_plus":
-        return {"Low": 20, "Medium": 30, "High": 45}.get(effort, 65)
+        return {"Low": 20, "Medium": 30, "High": 45}[effort]
     if resolved == "dev":
-        return {"Low": 15, "Medium": 25, "High": 35}.get(effort, 50)
+        return {"Low": 15, "Medium": 25, "High": 35}[effort]
     if plan == "ultra":
-        return {"Low": 15, "Medium": 22, "High": 32}.get(effort, 45)
+        return {"Low": 15, "Medium": 22, "High": 32}[effort]
     if plan == "plus":
-        return {"Low": 10, "Medium": 15, "High": 22}.get(effort, 30)
-    return {"Low": 5, "Medium": 10, "High": 15}.get(effort, 25)
+        return {"Low": 10, "Medium": 15, "High": 22}[effort]
+    return {"Low": 5, "Medium": 10, "High": 15}[effort]
 
 
 def _issue_usage_ticket(db: Session, user: User, model_name: str, cost: int) -> str:  # type: ignore[valid-type]
@@ -959,7 +1104,9 @@ def _consume_usage_ticket(
         raise HTTPException(
             status_code=403, detail="Usage ticket boshqa model uchun olingan"
         )
-    minimum_cost = token_cost_for(user.plan_key, ticket_model, "Low", "", "")
+    minimum_cost = min(
+        token_cost_for(plan_key, ticket_model, "Low", "", "") for plan_key in PLANS
+    )
     if int(row.cost) < minimum_cost:
         raise HTTPException(
             status_code=403, detail="Usage ticket narxi model tarifiga mos emas"
@@ -992,12 +1139,19 @@ def _refund_usage_ticket(db: Session, ticket_row: UsageTicket | None) -> None:  
     if claimed != 1:
         db.rollback()
         return
+    refund = int(ticket_row.cost)
+    updated = (
+        db.query(User)
+        .filter(User.id == ticket_row.user_id)
+        .update({User.tokens: func.coalesce(User.tokens, 0) + refund}, synchronize_session="fetch")
+    )
+    if updated != 1:
+        db.rollback()
+        return
     user = db.query(User).filter(User.id == ticket_row.user_id).first()
     if not user:
         db.rollback()
         return
-    refund = int(ticket_row.cost)
-    user.tokens = int(user.tokens or 0) + refund
     db.add(
         TokenUsageLog(
             user_id=user.id,
@@ -1019,7 +1173,10 @@ def _active_plan_expiry(user: User) -> datetime | None:  # type: ignore[valid-ty
     return expires if expires > utcnow() else None
 
 
-def _apply_plan_grant(user: User, plan_key: str) -> str:  # type: ignore[valid-type]
+def _apply_plan_grant(user: User, plan_key: str, db: Session) -> str:  # type: ignore[valid-type]
+    locked = db.query(User).filter(User.id == user.id).with_for_update().first()
+    if locked is not None:
+        user = locked
     now = utcnow()
     current_key = canonical_plan(user.plan_key)
     new_key = canonical_plan(plan_key)
@@ -1029,10 +1186,24 @@ def _apply_plan_grant(user: User, plan_key: str) -> str:  # type: ignore[valid-t
     target_key = new_key
     if active_expiry and current_rank > new_rank:
         target_key = current_key
-    base = max(now, active_expiry) if active_expiry else now
-    user.plan_key = target_key
-    user.tokens = max(int(user.tokens or 0), int(PLANS[target_key]["tokens"]))
-    user.plan_expires_at = base + timedelta(days=30)
+    if target_key == "standart":
+        new_expiry = None
+        grant_tokens = int(PLANS["standart"]["tokens"])
+    else:
+        base = max(now, active_expiry) if active_expiry else now
+        new_expiry = base + timedelta(days=30)
+        grant_tokens = int(PLANS[target_key]["tokens"])
+    db.query(User).filter(User.id == user.id).update(
+        {
+            User.plan_key: target_key,
+            User.tokens: case(
+                (func.coalesce(User.tokens, 0) < grant_tokens, grant_tokens),
+                else_=func.coalesce(User.tokens, 0),
+            ),
+            User.plan_expires_at: new_expiry,
+        },
+        synchronize_session=False,
+    )
     return target_key
 
 
@@ -1258,21 +1429,57 @@ def _refundable_stream(response: StreamingResponse, ticket_id: int) -> Streaming
     async def gen():
         refund_needed = False
         produced_content = False
+        buffer = ""
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
         try:
             async for chunk in response.body_iterator:
                 if isinstance(chunk, str):
                     chunk = chunk.encode("utf-8")
-                text = chunk.decode("utf-8", "replace") if chunk else ""
-                if not produced_content and '"error"' in text and '"response"' not in text:
-                    refund_needed = True
-                elif '"response"' in text and not re.search(r'"response"\s*:\s*""', text):
-                    produced_content = True
+                if not chunk:
+                    continue
+                buffer += decoder.decode(chunk)
+                while "\n" in buffer:
+                    line, buffer = buffer.split("\n", 1)
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    if isinstance(obj, dict):
+                        if obj.get("error"):
+                            refund_needed = True
+                        elif obj.get("response"):
+                            produced_content = True
                 yield chunk
+            buffer += decoder.decode(b"", final=True)
+            tail = buffer.strip()
+            if tail:
+                try:
+                    obj = json.loads(tail)
+                except Exception:
+                    obj = None
+                if isinstance(obj, dict):
+                    if obj.get("error"):
+                        refund_needed = True
+                    elif obj.get("response"):
+                        produced_content = True
+        except asyncio.CancelledError:
+            if not produced_content:
+                refund_needed = True
+            raise
+        except GeneratorExit:
+            if not produced_content:
+                refund_needed = True
+            raise
         except Exception:
             if not produced_content:
                 refund_needed = True
             raise
         finally:
+            if not produced_content:
+                refund_needed = True
             if refund_needed:
                 _refund_ticket_by_id(ticket_id)
 
@@ -1361,6 +1568,7 @@ class TelegramPaymentRequest(BaseModel):
 class CliActivateRequest(BaseModel):
     code: str
     device_id: str
+    email: str = ""
 
 
 class CliVerifyRequest(BaseModel):
@@ -1374,6 +1582,10 @@ class ChatSyncItem(BaseModel):
     folder: str = "Umumiy"
     pinned: bool = False
     messages: list[dict[str, Any]] = []
+
+
+MAX_CHATS_PER_USER = 200
+MAX_CHAT_BYTES_PER_USER = 5_000_000
 
 
 _admin_failures: dict[str, dict[str, float]] = {}
@@ -1403,6 +1615,17 @@ def _record_admin_failure(ip: str) -> None:
         rec["locked_until"] = now + ADMIN_LOCK_SECONDS
         rec["count"] = 0.0
     _admin_failures[ip] = rec
+    if len(_admin_failures) > 2048:
+        for key, item in list(_admin_failures.items()):
+            if item.get("locked_until", 0) and item["locked_until"] <= now:
+                _admin_failures.pop(key, None)
+        if len(_admin_failures) > 2048:
+            oldest = sorted(
+                _admin_failures.items(),
+                key=lambda kv: max(kv[1].get("locked_until", 0), 0.0),
+            )
+            for key, _ in oldest[: len(_admin_failures) - 2048]:
+                _admin_failures.pop(key, None)
 
 
 def _billing_dict(db: Session | None) -> dict[str, str]:  # type: ignore[valid-type]
@@ -1434,6 +1657,15 @@ async def root():
 @app.head("/")
 async def head_root():
     return FileResponse(resolve_html_path())
+
+
+@app.get("/privacy")
+@app.get("/privacy.html")
+async def privacy():
+    path = resolve_privacy_path()
+    if not path:
+        raise HTTPException(status_code=404, detail="Maxfiylik sahifasi topilmadi")
+    return FileResponse(path)
 
 
 @app.get("/viero_cli.py")
@@ -1533,7 +1765,7 @@ async def _generate_impl(
     if len(system_text) > 8000:
         raise HTTPException(status_code=413, detail="System matni juda uzun")
     db = SessionLocal() if (DB_DRIVER_AVAILABLE and not ALLOW_ANONYMOUS_GENERATE) else None
-    ticket_row = None
+    ticket_id: int | None = None
     try:
         model_info = resolve_model_info(req.model, req.tier)
         if not ALLOW_ANONYMOUS_GENERATE:
@@ -1543,6 +1775,9 @@ async def _generate_impl(
             ensure_model_tier_allowed(user, model_info)
             raw_ticket = request.headers.get("x-usage-ticket") or req.usage_ticket
             ticket_row = _consume_usage_ticket(db, user, raw_ticket, model_info["id"])
+            ticket_id = int(ticket_row.id)
+            db.close()
+            db = None
 
         payload = build_fast_payload(
             model_info=model_info,
@@ -1559,8 +1794,8 @@ async def _generate_impl(
                 data = await call_tunnel_generate(tunnel, payload, req.stream)
                 if isinstance(data, StreamingResponse):
                     return (
-                        _refundable_stream(data, ticket_row.id)
-                        if ticket_row is not None else data
+                        _refundable_stream(data, ticket_id)
+                        if ticket_id is not None else data
                     )
                 return {
                     "model": model_info["name"],
@@ -1582,8 +1817,8 @@ async def _generate_impl(
             data = await call_local_ollama_generate(payload, req.stream)
             if isinstance(data, StreamingResponse):
                 return (
-                    _refundable_stream(data, ticket_row.id)
-                    if ticket_row is not None else data
+                    _refundable_stream(data, ticket_id)
+                    if ticket_id is not None else data
                 )
             return {
                 "model": model_info["name"],
@@ -1609,11 +1844,11 @@ async def _generate_impl(
                 msg += f" | Tunnel xatosi: {tunnel_err}"
             raise HTTPException(status_code=503, detail=msg)
     except Exception:
-        if db is not None and ticket_row is not None:
+        if ticket_id is not None:
             try:
-                _refund_usage_ticket(db, ticket_row)
+                _refund_ticket_by_id(ticket_id)
             except Exception:
-                db.rollback()
+                pass
         raise
     finally:
         if db is not None:
@@ -1713,6 +1948,10 @@ async def api_tokens_spend(
 ):
     check_rate(request)
     resolved = (req.resolved_model or req.model or "chat").strip().lower()
+    if resolved == "auto":
+        resolved = "chat"
+    if resolved not in SPEND_ALLOWED_MODELS:
+        raise HTTPException(status_code=400, detail="Model turi noto'g'ri")
     required_rank = required_tier_for_spend_model(resolved)
     if required_rank is not None:
         current_rank = PLAN_TIER_RANK.get(canonical_plan(user.plan_key), 0)
@@ -1722,12 +1961,19 @@ async def api_tokens_spend(
                 status_code=403,
                 detail=f"{resolved.title()} uchun kamida {required_label} tarifi kerak",
             )
-    cost = token_cost_for(
+    effort, video_quality, image_quality = normalize_spend_options(
         user.plan_key,
         resolved,
         req.effort,
         req.video_quality,
         req.image_quality,
+    )
+    cost = token_cost_for(
+        user.plan_key,
+        resolved,
+        effort,
+        video_quality,
+        image_quality,
     )
     if user.tokens < cost:
         raise HTTPException(status_code=402, detail="Token balansingiz yetarli emas")
@@ -1822,6 +2068,11 @@ async def redeem_code(
         raise HTTPException(
             status_code=400, detail="Bu aktivatsiya kodi allaqachon ishlatilgan"
         )
+    bound_email = (record.issued_to_email or "").strip().lower()
+    if bound_email and bound_email != (user.email or "").strip().lower():
+        raise HTTPException(
+            status_code=403, detail="Bu aktivatsiya kodi boshqa emailga berilgan"
+        )
     plan_key = canonical_plan(record.plan_key)
     current_key = canonical_plan(user.plan_key)
     if PLAN_TIER_RANK.get(current_key, 0) > PLAN_TIER_RANK.get(plan_key, 0) and _active_plan_expiry(user):
@@ -1840,7 +2091,7 @@ async def redeem_code(
     if claimed != 1:
         db.rollback()
         raise HTTPException(status_code=400, detail="Bu aktivatsiya kodi allaqachon ishlatilgan")
-    applied_key = _apply_plan_grant(user, plan_key)
+    applied_key = _apply_plan_grant(user, plan_key, db)
     db.commit()
     db.refresh(user)
     return {
@@ -2046,6 +2297,19 @@ async def telegram_payment_approved(
     if row.status != "pending":
         raise HTTPException(status_code=409, detail="Bu to'lov allaqachon rad etilgan yoki yopilgan")
 
+    user = db.query(User).filter(User.id == row.user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Foydalanuvchi topilmadi")
+    current_key = canonical_plan(user.plan_key)
+    if (
+        PLAN_TIER_RANK.get(current_key, 0) > PLAN_TIER_RANK.get(plan_key, 0)
+        and _active_plan_expiry(user)
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Foydalanuvchida faol yuqoriroq tarif bor; pastroq tarifni tasdiqlab bo'lmaydi",
+        )
+
     approved = (
         db.query(TelegramLinkToken)
         .filter(TelegramLinkToken.id == row.id, TelegramLinkToken.status == "pending")
@@ -2061,11 +2325,7 @@ async def telegram_payment_approved(
     if approved != 1:
         db.rollback()
         raise HTTPException(status_code=409, detail="To'lov holati o'zgargan, qayta tekshiring")
-    user = db.query(User).filter(User.id == row.user_id).first()
-    if not user:
-        db.rollback()
-        raise HTTPException(status_code=404, detail="Foydalanuvchi topilmadi")
-    applied_key = _apply_plan_grant(user, plan_key)
+    applied_key = _apply_plan_grant(user, plan_key, db)
     db.commit()
     db.refresh(user)
     return {
@@ -2084,6 +2344,8 @@ async def cli_activate(body: CliActivateRequest, request: Request, db: Session =
     check_rate(request)
     code_str = (body.code or "").strip().upper()
     device_id = (body.device_id or "").strip()
+    if len(code_str) < 6 or len(code_str) > 64:
+        raise HTTPException(status_code=400, detail="Aktivatsiya kodi noto'g'ri")
     if len(device_id) < 6:
         raise HTTPException(status_code=400, detail="device_id noto'g'ri")
     record = db.query(ActivationCode).filter(ActivationCode.code == code_str).first()
@@ -2091,6 +2353,13 @@ async def cli_activate(body: CliActivateRequest, request: Request, db: Session =
         raise HTTPException(status_code=400, detail="Aktivatsiya kodi noto'g'ri")
     if record.used:
         raise HTTPException(status_code=400, detail="Kod allaqachon ishlatilgan")
+    bound_email = (record.issued_to_email or "").strip().lower()
+    provided_email = (body.email or "").strip().lower()
+    if bound_email and bound_email != provided_email:
+        raise HTTPException(
+            status_code=403,
+            detail="Bu kod emailga bog'langan; CLI da VIERO_EMAIL ni to'g'ri kiriting",
+        )
     plan_key = canonical_plan(record.plan_key)
     if plan_key not in {"plus", "ultra"}:
         raise HTTPException(status_code=403, detail="Viero CLI faqat Max va Ultra uchun")
@@ -2363,7 +2632,8 @@ async def get_chats(
     rows = (
         db.query(ChatRecord)
         .filter(ChatRecord.user_id == user.id)
-        .order_by(ChatRecord.id.desc())
+        .order_by(ChatRecord.updated_at.desc(), ChatRecord.id.desc())
+        .limit(MAX_CHATS_PER_USER)
         .all()
     )
     return [
@@ -2388,6 +2658,7 @@ async def sync_chats(
     check_rate(request)
     if len(items) > 50:
         raise HTTPException(status_code=413, detail="Bir martada 50 tadan ko'p chat sinxronlanmaydi")
+    prepared: list[tuple[str, str, str, bool, str]] = []
     for item in items:
         client_chat_id = (item.client_chat_id or "").strip()[:64]
         if not client_chat_id:
@@ -2397,30 +2668,63 @@ async def sync_chats(
         payload_json = json.dumps(item.messages[:200], ensure_ascii=False)
         if len(payload_json) > 400_000:
             raise HTTPException(status_code=413, detail="Chat xabarlari hajmi juda katta")
-        existing = (
-            db.query(ChatRecord)
-            .filter(
-                ChatRecord.user_id == user.id,
-                ChatRecord.client_chat_id == client_chat_id,
-            )
-            .first()
+        prepared.append((client_chat_id, title, folder, bool(item.pinned), payload_json))
+
+    client_ids = list({row[0] for row in prepared})
+    existing_rows = (
+        db.query(ChatRecord)
+        .filter(
+            ChatRecord.user_id == user.id,
+            ChatRecord.client_chat_id.in_(client_ids),
         )
+        .all()
+        if client_ids
+        else []
+    )
+    by_id = {row.client_chat_id: row for row in existing_rows}
+    count_row = (
+        db.query(
+            func.count(ChatRecord.id),
+            func.coalesce(func.sum(func.length(func.coalesce(ChatRecord.messages_json, ""))), 0),
+        )
+        .filter(ChatRecord.user_id == user.id)
+        .one()
+    )
+    total_count = int(count_row[0] or 0)
+    total_bytes = int(count_row[1] or 0)
+
+    for client_chat_id, title, folder, pinned, payload_json in prepared:
+        existing = by_id.get(client_chat_id)
+        old_size = len(existing.messages_json or "") if existing else 0
+        new_total_bytes = total_bytes - old_size + len(payload_json)
+        if existing is None:
+            if total_count + 1 > MAX_CHATS_PER_USER:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"Chatlar soni maksimum {MAX_CHATS_PER_USER} ta",
+                )
+            total_count += 1
+        if new_total_bytes > MAX_CHAT_BYTES_PER_USER:
+            raise HTTPException(
+                status_code=413, detail="Chatlar umumiy hajmi juda katta"
+            )
+        total_bytes = new_total_bytes
         if existing:
             existing.title = title
             existing.folder = folder
-            existing.pinned = bool(item.pinned)
+            existing.pinned = pinned
             existing.messages_json = payload_json
         else:
-            db.add(
-                ChatRecord(
-                    user_id=user.id,
-                    client_chat_id=client_chat_id,
-                    title=title,
-                    folder=folder,
-                    pinned=bool(item.pinned),
-                    messages_json=payload_json,
-                )
+            record = ChatRecord(
+                user_id=user.id,
+                client_chat_id=client_chat_id,
+                title=title,
+                folder=folder,
+                pinned=pinned,
+                messages_json=payload_json,
             )
+            db.add(record)
+            by_id[client_chat_id] = record
     try:
         db.commit()
     except IntegrityError:

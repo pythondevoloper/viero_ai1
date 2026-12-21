@@ -10,6 +10,8 @@ services:
     # Port tashqariga OCHILMAYDI: faqat nginx orqali (aks holda X-Real-IP soxtalashtirilishi mumkin)
     expose:
       - "8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./data:/app/data        # SQLite bazasi qayta build qilinganda yo'qolmasligi uchun
 
@@ -19,8 +21,9 @@ services:
       dockerfile: Dockerfile
     container_name: viero-ai-tg-bot
     restart: always
+    profiles: ["bot"]
     env_file:
-      - .env.aws
+      - .env.bot
     command: ["python3", "telegram_tarif_bot.py"]
 
   nginx:

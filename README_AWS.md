@@ -6,7 +6,7 @@ Bu to'plam **Firebase (`viero-ai-32bce`)** ulangan `dev_v1_ai.html` hamda **Fast
 
 1. Fayllarni EC2 (Ubuntu) serverga yuklang.
 
-2. `.env.aws.example` ni `.env.aws` ga nusxalab (`cp .env.aws.example .env.aws`), `VIERO_SECRET_KEY` va xohlasangiz `DATABASE_URL` (AWS RDS) ni yozing. `deploy_aws.sh` birinchi ishga tushishda `VIERO_BOT_SECRET` ni ham avtomatik yaratadi; bot va backend bir xil `.env.aws` dan foydalanadi.
+2. `.env.aws.example` ni `.env.aws` ga nusxalab (`cp .env.aws.example .env.aws`), `VIERO_SECRET_KEY` va xohlasangiz `DATABASE_URL` (AWS RDS) ni yozing. `deploy_aws.sh` har ishga tushishda yetishmayotgan yoki zaif `VIERO_SECRET_KEY`, `VIERO_BOT_SECRET`, `VIERO_ADMIN_PIN` larni avtomatik yaratadi/tuzatadi va `.env.bot` ni bot uchun alohida yaratadi. Bot konteyneri backend/admin sirlarini ko'rmaydi.
 
 3. EC2 Security Group da `80` va `443` portlarni oching va ishga tushiring:
 
@@ -33,11 +33,13 @@ eski havolalar avtomatik shu domenga yo'naltiriladi, asosiy domenda `/api/admin/
 
 1. DNS: `viero.uz`, `www.viero.uz` va `admin.viero.uz` uchun A yozuvlari EC2 IP manzilini ko'rsatsin.
    Eng oson yo'l: domenni Cloudflare'ga ulab, uchala yozuvni ham "Proxied" qiling (bepul HTTPS). SSL rejimi: Full.
-2. `./deploy_aws.sh` — birinchi ishga tushishda kuchli `VIERO_SECRET_KEY`, `VIERO_BOT_SECRET` va `VIERO_ADMIN_PIN` yaratadi.
-   **Admin paroli faqat bir marta ekranga chiqadi**, uni saqlab qo'ying (keyin `.env.aws` dan ko'rish/o'zgartirish mumkin).
+2. `./deploy_aws.sh` — har ishga tushishda kuchli `VIERO_SECRET_KEY`, `VIERO_BOT_SECRET` va `VIERO_ADMIN_PIN` ni tekshiradi, yetishmasa yaratadi.
+   **Yangi admin paroli faqat yaratilganda ekranga chiqadi**, uni saqlab qo'ying (keyin `.env.aws` dan ko'rish/o'zgartirish mumkin).
+   `certs/` ichida sertifikat bo'lmasa, skript vaqtinchalik self-signed sertifikat yaratadi; production uchun haqiqiy `fullchain.pem` va `privkey.pem` qo'ying.
 3. EC2 Security Group'da faqat 80 (va 443) ochiq bo'lsin. 8000-port tashqariga ochilmaydi.
-4. Cloudflare ishlatsangiz, `nginx_aws.conf` boshidagi `real_ip_header` izohiga qarang (mijoz IP sini to'g'ri olish uchun).
+4. Cloudflare ishlatsangiz, `nginx_aws.conf` boshidagi `real_ip_header` sozlamasi Cloudflare IP laridan haqiqiy mijoz IP sini oladi.
 5. Admin panelga kirish: `https://admin.viero.uz` → parolni kiriting. Sessiya 1 soat, 5 ta xato urinishdan keyin IP 5 daqiqaga bloklanadi.
+6. Ollama: `OLLAMA_URL` default `http://host.docker.internal:11434`. Linux EC2 da `docker-compose.aws.yml` `host-gateway` qo'shadi, lekin hostda Ollama `OLLAMA_HOST=0.0.0.0:11434` bilan ishlashi yoki `.env.aws` da ochiq Ollama manzili ko'rsatilishi kerak. `VIERO_USE_GITHUB_TUNNEL=0` bo'lsa Ollama mavjud bo'lmasa generatsiya 503 qaytaradi.
 
 Frontend Firebase/S3'da, backend alohida bo'lsa: `dev_v1_ai.html` boshidagi `window.VIERO_API_BASE` qatorini oching
 (masalan `https://api.viero.uz`) va backend `VIERO_ALLOWED_ORIGINS` ga frontend domenlarini qo'shing.

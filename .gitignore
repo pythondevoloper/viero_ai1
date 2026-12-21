@@ -15,15 +15,5 @@ certs/
 *.bak*
 *.save
 dev_v1_ai_studio.html
-
-certs/
-*.bak*
-*.save
-dev_v1_ai_studio.html
 .env*
-
-certs/
-*.bak*
-*.save
-dev_v1_ai_studio.html
-.env*
+.viero_session.json
