@@ -1753,6 +1753,10 @@ viero --help</code></pre>
                   <i data-lucide="globe" class="w-3.5 h-3.5 text-sky-400"></i>
                   <span class="hidden sm:inline">Internet</span>
                 </button>
+                <button id="models-menu-btn" type="button" class="inline-flex items-center gap-1 px-2 h-8 rounded-xl hover:bg-[#3D3D39] text-[#B8B5AD] hover:text-white text-xs transition-colors shrink-0" title="Modellarni tanlash" aria-label="Modellar">
+                  <i data-lucide="cpu" class="w-3.5 h-3.5 text-[#D97757]"></i>
+                  <span class="hidden sm:inline">Modellar</span>
+                </button>
               </div>
 
               <div class="flex items-center gap-1.5">
@@ -6745,13 +6749,12 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
     // ----------------------------------------------------------------------------------
 
     function canCreateNewChat() {
-      const chat = getActiveChat();
-      return chat && chat.messages.some((m) => m.role === "user");
+      return true;
     }
 
     function updateNewChatButtonState() {
       const btn = document.getElementById("new-chat-btn");
-      if (btn) btn.disabled = !canCreateNewChat();
+      if (btn) btn.disabled = false;
     }
 
     let activeEffort = "High";
@@ -10089,6 +10092,11 @@ TELEGRAM_BOT_TOKEN=
         showPopoverView("main");
         popover.classList.toggle("hidden");
       });
+      document.getElementById("models-menu-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showPopoverView("main");
+        popover.classList.toggle("hidden");
+      });
       document.getElementById("popover-effort-btn").addEventListener("click", (e) => {
         e.stopPropagation();
         showPopoverView("effort");
@@ -10249,8 +10257,14 @@ TELEGRAM_BOT_TOKEN=
       document.getElementById("sidebar-backdrop").addEventListener("click", closeMobileSidebar);
 
       document.getElementById("new-chat-btn").addEventListener("click", () => {
-        if (!canCreateNewChat()) {
-          showToast("Avval joriy suhbatda xabar yuboring");
+        const current = getActiveChat();
+        if (current && (current.messages || []).length === 0) {
+          activeChatId = current.id;
+          switchTab("chat");
+          renderChatList();
+          renderChat();
+          updateNewChatButtonState();
+          document.getElementById("chat-input")?.focus();
           return;
         }
         const newId = "c" + Date.now();
@@ -10264,6 +10278,7 @@ TELEGRAM_BOT_TOKEN=
         renderChatList();
         renderChat();
         updateNewChatButtonState();
+        document.getElementById("chat-input")?.focus();
       });
 
       document.getElementById("attach-file-btn").addEventListener("click", () => {
@@ -13909,12 +13924,15 @@ function hideVieroWelcomeState() {
     document.getElementById("welcome-screen"),
     document.getElementById("chat-welcome"),
     document.getElementById("empty-state"),
+    document.getElementById("empty-chat-hero"),
     document.getElementById("greeting"),
     document.querySelector(".welcome-screen, .chat-welcome, .empty-chat"),
   ];
   candidates.forEach((el) => {
     if (el) el.classList.add("hidden");
   });
+  const tabChat = document.getElementById("tab-chat");
+  if (tabChat) tabChat.classList.remove("justify-center");
   // Agar box ichida greeting blok qolgan bo'lsa ham yashiramiz
   const box = document.getElementById("chat-messages");
   if (box) {
