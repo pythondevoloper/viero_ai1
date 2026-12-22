@@ -16,67 +16,59 @@ Har bir tarifda 3–5 ta slot bor: asosiy provayder ishlamasa, so'rov keyingi sl
 | `cli_ultra` (Astra 1.1) | DeepSeek — `deepseek-v4-pro` (alohida kalit) | OrcaRouter — `deepseek/deepseek-v4-pro` | OpenCode Zen — `qwen3.6-plus` (alohida kalit) | — |
 
 Saytdagi model nomlari: Standart — Neon 1.1, Pro — Vortex 1.1, Max — Helium 1.1, Ultra — Astra 1.1.
-Pro, Max va CLI Max bir xil `deepseek-v4.1-flash` provayderlaridan foydalanadi; har bir yo'nalish
-uchun alohida kalit kerak bo'lsa `VIERO_PRO_1_API_KEY`, `VIERO_MAX_1_API_KEY`,
-`VIERO_CLI_MAX_1_API_KEY` kabi slot override'lardan foydalaning. Yangi provayder kalitlari
-qo'shilmaguncha `pro`/`max`/`ultra` yo'nalishlari mavjud DeepSeek/OpenCode zaxirasiga tushadi.
+Har bir tarif va uning har bir sloti uchun **alohida API kalit** ishlatiladi. Pro, Max, Ultra,
+CLI Max va CLI Ultra bir-birining kalitini ishlatmaydi; ular faqat `VIERO_<ROUTE>_<SLOT>_API_KEY`
+qiymatlaridan foydalanadi. Standart yo'nalishida `ZAI_API_KEY`, `GROQ_API_KEY`,
+`NOVITA_API_KEY`, `REQUESTY_API_KEY` faqat Standart uchun zaxira kalit bo'lib qoladi;
+`VIERO_STANDART_<SLOT>_API_KEY` berilsa u ustun turadi.
 
-## Provayder kalitlari va manzillari (`.env.aws`)
+## Tarif slotlari va alohida kalitlar (`.env.aws`)
+
+| Yo'nalish | Slot | Provayder | Model | Kalit nomi |
+|---|---|---|---|---|
+| `standart` | 1 | Z.AI | `glm-4.7-flash` | `VIERO_STANDART_1_API_KEY` (yoki `ZAI_API_KEY`) |
+| `standart` | 2 | Groq | `openai/gpt-oss-20b` | `VIERO_STANDART_2_API_KEY` (yoki `GROQ_API_KEY`) |
+| `standart` | 3 | Novita | `qwen/qwen3.8-flash` | `VIERO_STANDART_3_API_KEY` (yoki `NOVITA_API_KEY`) |
+| `standart` | 4 | Requesty | `google/gemma-4-31b-it` | `VIERO_STANDART_4_API_KEY` (yoki `REQUESTY_API_KEY`) |
+| `pro` | 1 | OrcaRouter | `deepseek/deepseek-v4.1-flash-1214-free` | `VIERO_PRO_1_API_KEY` |
+| `pro` | 2 | CCode | `deepseek-v4.1-flash-1214` | `VIERO_PRO_2_API_KEY` |
+| `pro` | 3 | AxForge | `deepseek-v4.1-flash` | `VIERO_PRO_3_API_KEY` |
+| `pro` | 4 | DeepSeek | `deepseek-flash` | `VIERO_PRO_4_API_KEY` |
+| `pro` | 5 | OpenCode Zen | `deepseek-v4.1-flash` | `VIERO_PRO_5_API_KEY` |
+| `max` | 1 | OrcaRouter | `deepseek/deepseek-v4.1-flash-1214-free` | `VIERO_MAX_1_API_KEY` |
+| `max` | 2 | CCode | `deepseek-v4.1-flash-1214` | `VIERO_MAX_2_API_KEY` |
+| `max` | 3 | AxForge | `deepseek-v4.1-flash` | `VIERO_MAX_3_API_KEY` |
+| `max` | 4 | DeepSeek | `deepseek-flash` | `VIERO_MAX_4_API_KEY` |
+| `max` | 5 | OpenCode Zen | `deepseek-v4.1-flash` | `VIERO_MAX_5_API_KEY` |
+| `ultra` | 1 | DeepSeek | `deepseek-v4-pro` | `VIERO_ULTRA_1_API_KEY` |
+| `ultra` | 2 | OrcaRouter | `deepseek/deepseek-v4-pro` | `VIERO_ULTRA_2_API_KEY` |
+| `ultra` | 3 | OpenCode Zen | `qwen3.6-plus` | `VIERO_ULTRA_3_API_KEY` |
+| `cli_max` | 1 | OrcaRouter | `deepseek/deepseek-v4.1-flash-1214-free` | `VIERO_CLI_MAX_1_API_KEY` |
+| `cli_max` | 2 | CCode | `deepseek-v4.1-flash-1214` | `VIERO_CLI_MAX_2_API_KEY` |
+| `cli_max` | 3 | AxForge | `deepseek-v4.1-flash` | `VIERO_CLI_MAX_3_API_KEY` |
+| `cli_max` | 4 | DeepSeek | `deepseek-flash` | `VIERO_CLI_MAX_4_API_KEY` |
+| `cli_max` | 5 | OpenCode Zen | `deepseek-v4.1-flash` | `VIERO_CLI_MAX_5_API_KEY` |
+| `cli_ultra` | 1 | DeepSeek | `deepseek-v4-pro` | `VIERO_CLI_ULTRA_1_API_KEY` |
+| `cli_ultra` | 2 | OrcaRouter | `deepseek/deepseek-v4-pro` | `VIERO_CLI_ULTRA_2_API_KEY` |
+| `cli_ultra` | 3 | OpenCode Zen | `qwen3.6-plus` | `VIERO_CLI_ULTRA_3_API_KEY` |
+
+## Provayder manzillari (`.env.aws`)
 
 ```env
-ZAI_API_KEY=
 ZAI_BASE_URL=https://api.z.ai/api/paas/v4
-ORCAROUTER_API_KEY=
 ORCAROUTER_BASE_URL=https://api.orcarouter.ai/v1
-CCODE_API_KEY=
 CCODE_BASE_URL=https://api.ccode.si/v1
-AXFORGE_API_KEY=
 AXFORGE_BASE_URL=https://api.axforge.ai/v1
-REQUESTY_API_KEY=
 REQUESTY_BASE_URL=https://router.requesty.ai/v1
-OPENCODE_API_KEY=
 OPENCODE_BASE_URL=https://opencode.ai/inference/openai/v1
-DEEPSEEK_API_KEY=
 DEEPSEEK_BASE_URL=https://api.deepseek.com
-GROQ_API_KEY=
 GROQ_BASE_URL=https://api.groq.com/openai/v1
-NOVITA_API_KEY=
 NOVITA_BASE_URL=https://api.novita.ai/openai/v1
 ```
 
 Kalitlar faqat serverda saqlanadi va API javobida qaytarilmaydi. Bo'sh kalitli slot o'tkazib
-yuboriladi.
-
-## CLI uchun alohida kalitlar
-
-`cli_max` va `cli_ultra` yo'nalishlarining DeepSeek/OpenCode slotlari umumiy provayder kalitidan
-foydalanmaydi:
-
-```env
-VIERO_CLI_DEEPSEEK_API_KEY=
-VIERO_CLI_OPENCODE_API_KEY=
-VIERO_CLI_ORCAROUTER_API_KEY=
-VIERO_CLI_CCODE_API_KEY=
-VIERO_CLI_AXFORGE_API_KEY=
-```
-
-- `VIERO_CLI_DEEPSEEK_API_KEY` va `VIERO_CLI_OPENCODE_API_KEY` bo'lmasa, tegishli CLI slotlari o'chirilgan hisoblanadi.
-- `VIERO_CLI_ORCAROUTER_API_KEY`, `VIERO_CLI_CCODE_API_KEY`, `VIERO_CLI_AXFORGE_API_KEY` bo'lmasa, tegishli slot umumiy provayder kalitidan foydalanadi.
-- `VIERO_<ROUTE>_<SLOT>_API_KEY` slot override to'g'ridan-to'g'ri ishlaydi va CLI uchun alohida kalit talabini chetlab o'tadi.
-
-## Slotni alohida sozlash
-
-Har qanday slot uchun `VIERO_<ROUTE>_<SLOT>_{API_KEY,MODEL,BASE_URL}` ishlatiladi.
-`ROUTE`: `STANDART`, `PRO`, `MAX`, `ULTRA`, `CLI_MAX`, `CLI_ULTRA`; `SLOT`: `1`–`5`.
-
-```env
-VIERO_STANDART_1_MODEL=glm-4.7-flash
-VIERO_ULTRA_2_MODEL=deepseek/deepseek-v4-pro
-VIERO_PRO_1_API_KEY=
-VIERO_MAX_3_BASE_URL=https://api.axforge.ai/v1
-```
-
-Slot sozlamasi provayder umumiy `MODEL`/`BASE_URL`/`API_KEY` dan ustun turadi.
+yuboriladi. Har bir slot uchun `MODEL` va `BASE_URL` ni ham alohida override qilish mumkin:
+`VIERO_<ROUTE>_<SLOT>_{API_KEY,MODEL,BASE_URL}`.
 
 ## Zaxira (fallback) va oqim
 

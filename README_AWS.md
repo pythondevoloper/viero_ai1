@@ -39,11 +39,11 @@ eski havolalar avtomatik shu domenga yo'naltiriladi, asosiy domenda `/api/admin/
 3. EC2 Security Group'da faqat 80 (va 443) ochiq bo'lsin. 8000-port tashqariga ochilmaydi.
 4. Cloudflare ishlatsangiz, `nginx_aws.conf` boshidagi `real_ip_header` sozlamasi Cloudflare IP laridan haqiqiy mijoz IP sini oladi.
 5. Admin panelga kirish: `https://admin.viero.uz` → parolni kiriting. Sessiya 1 soat, 5 ta xato urinishdan keyin IP 5 daqiqaga bloklanadi.
-6. AI modellari API provayderlari orqali ishlaydi. `.env.aws` ga provayder kalitlarini yozing:
-   `ZAI_API_KEY`, `ORCAROUTER_API_KEY`, `CCODE_API_KEY`, `AXFORGE_API_KEY`, `REQUESTY_API_KEY`,
-   `OPENCODE_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `NOVITA_API_KEY`; CLI ning Max/Ultra rejimlari uchun
-   `VIERO_CLI_DEEPSEEK_API_KEY`, `VIERO_CLI_OPENCODE_API_KEY`, `VIERO_CLI_ORCAROUTER_API_KEY`,
-   `VIERO_CLI_CCODE_API_KEY`, `VIERO_CLI_AXFORGE_API_KEY`.
+6. AI modellari API provayderlari orqali ishlaydi. `.env.aws` ga har bir tarif sloti uchun
+   alohida kalit yozing: `VIERO_STANDART_<SLOT>_API_KEY`, `VIERO_PRO_<SLOT>_API_KEY`,
+   `VIERO_MAX_<SLOT>_API_KEY`, `VIERO_ULTRA_<SLOT>_API_KEY`, `VIERO_CLI_MAX_<SLOT>_API_KEY`,
+   `VIERO_CLI_ULTRA_<SLOT>_API_KEY` (Standart uchun `ZAI_API_KEY`, `GROQ_API_KEY`,
+   `NOVITA_API_KEY`, `REQUESTY_API_KEY` zaxira bo'lib qoladi).
    Batafsil: `README_MODEL.md`. Kalitlar to'liq bo'lmasa `/health` `degraded` qaytaradi; Ollama yoki GitHub tunnel ishlatilmaydi.
 
 Frontend Firebase/S3'da, backend alohida bo'lsa: `dev_v1_ai.html` boshidagi `window.VIERO_API_BASE` qatorini oching

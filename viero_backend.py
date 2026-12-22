@@ -230,51 +230,41 @@ API_ROUTES: dict[str, list[dict[str, str]]] = {
         {
             "provider": "orcarouter",
             "model": "deepseek/deepseek-v4.1-flash-1214-free",
-            "cli_key_env": "VIERO_CLI_ORCAROUTER_API_KEY",
         },
         {
             "provider": "ccode",
             "model": "deepseek-v4.1-flash-1214",
-            "cli_key_env": "VIERO_CLI_CCODE_API_KEY",
         },
         {
             "provider": "axforge",
             "model": "deepseek-v4.1-flash",
-            "cli_key_env": "VIERO_CLI_AXFORGE_API_KEY",
         },
         {
             "provider": "deepseek",
             "model": "deepseek-flash",
-            "cli_key_env": "VIERO_CLI_DEEPSEEK_API_KEY",
-            "cli_requires_separate": "1",
         },
         {
             "provider": "opencode",
             "model": "deepseek-v4.1-flash",
-            "cli_key_env": "VIERO_CLI_OPENCODE_API_KEY",
-            "cli_requires_separate": "1",
         },
     ],
     "cli_ultra": [
         {
             "provider": "deepseek",
             "model": "deepseek-v4-pro",
-            "cli_key_env": "VIERO_CLI_DEEPSEEK_API_KEY",
-            "cli_requires_separate": "1",
         },
         {
             "provider": "orcarouter",
             "model": "deepseek/deepseek-v4-pro",
-            "cli_key_env": "VIERO_CLI_ORCAROUTER_API_KEY",
         },
         {
             "provider": "opencode",
             "model": "qwen3.6-plus",
-            "cli_key_env": "VIERO_CLI_OPENCODE_API_KEY",
-            "cli_requires_separate": "1",
         },
     ],
 }
+
+SHARED_KEY_ROUTES = {"standart"}
 
 
 def resolve_api_routes(route_key: str) -> list[dict[str, Any]]:
@@ -296,16 +286,8 @@ def resolve_api_routes(route_key: str) -> list[dict[str, Any]]:
             or raw["model"]
         )
         api_key = os.environ.get(f"{slot_prefix}_API_KEY", "").strip()
-        if not api_key:
-            cli_key_env = raw.get("cli_key_env", "")
-            if cli_key_env and key.startswith("cli_"):
-                cli_key = os.environ.get(cli_key_env, "").strip()
-                if cli_key:
-                    api_key = cli_key
-                elif raw.get("cli_requires_separate") != "1":
-                    api_key = os.environ.get(cfg["key_env"], "").strip()
-            elif not key.startswith("cli_"):
-                api_key = os.environ.get(cfg["key_env"], "").strip()
+        if not api_key and key in SHARED_KEY_ROUTES:
+            api_key = os.environ.get(cfg["key_env"], "").strip()
         routes.append(
             {
                 "slot": idx,
