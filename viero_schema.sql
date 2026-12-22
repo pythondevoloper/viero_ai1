@@ -9,7 +9,6 @@ CREATE TABLE IF NOT EXISTS users (
   plan_key VARCHAR(32) NOT NULL DEFAULT 'standart',
   tokens INTEGER NOT NULL DEFAULT 1000,
   plan_expires_at TIMESTAMPTZ,
-  last_daily_bonus_date VARCHAR(10) DEFAULT '',
   last_monthly_reset VARCHAR(7) DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT NOW()
 );

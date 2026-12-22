@@ -103,10 +103,10 @@ ALLOWED_ORIGIN_REGEX = os.environ.get(
 )
 
 PLANS: dict[str, dict[str, Any]] = {
-    "standart": {"name": "Standart", "tokens": 1000, "daily_bonus": 50},
-    "pro": {"name": "Pro", "tokens": 2500, "daily_bonus": 100},
-    "plus": {"name": "Max", "tokens": 5000, "daily_bonus": 150},
-    "ultra": {"name": "Ultra", "tokens": 25000, "daily_bonus": 500},
+    "standart": {"name": "Standart", "tokens": 1000},
+    "pro": {"name": "Pro", "tokens": 2500},
+    "plus": {"name": "Max", "tokens": 5000},
+    "ultra": {"name": "Ultra", "tokens": 15000},
 }
 SUPPORT_STATUSES = ["Yuborildi", "Ko'rib chiqilmoqda", "Hal qilindi"]
 ACTIVATION_PREFIXES = {
@@ -345,7 +345,6 @@ try:
         inspect,
         text,
         update,
-        or_,
         UniqueConstraint,
     )
     from sqlalchemy.exc import IntegrityError
@@ -390,7 +389,6 @@ if DB_DRIVER_AVAILABLE:
         plan_key = Column(String(32), default="standart", nullable=False)
         tokens = Column(Integer, default=1000, nullable=False)
         plan_expires_at = Column(DateTime(timezone=True), nullable=True)
-        last_daily_bonus_date = Column(String(10), default="")
         last_monthly_reset = Column(String(7), default="")
         created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -2196,7 +2194,6 @@ async def api_me(user: User = Depends(get_current_user)):  # type: ignore[valid-
         "plan_name": plan["name"],
         "tokens": user.tokens,
         "plan_expires_at": iso_utc(user.plan_expires_at),
-        "last_daily_bonus_date": user.last_daily_bonus_date or "",
     }
 
 
@@ -2263,51 +2260,6 @@ async def api_tokens_spend(
         "usage_ticket": ticket,
         "model": resolved,
     }
-
-
-@app.post("/api/plans/daily-bonus")
-async def api_daily_bonus(
-    request: Request,
-    user: User = Depends(get_current_user),  # type: ignore[valid-type]
-    db: Session = Depends(get_db),
-):
-    check_rate(request)
-    today = utcnow().strftime("%Y-%m-%d")
-    if (user.last_daily_bonus_date or "") == today:
-        raise HTTPException(status_code=400, detail="Bugungi kunlik bonus allaqachon olingan")
-    plan_key = canonical_plan(user.plan_key)
-    bonus = PLANS[plan_key]["daily_bonus"]
-    claimed = (
-        db.query(User)
-        .filter(
-            User.id == user.id,
-            or_(
-                User.last_daily_bonus_date != today,
-                User.last_daily_bonus_date.is_(None),
-            ),
-        )
-        .update(
-            {
-                User.tokens: User.tokens + bonus,
-                User.last_daily_bonus_date: today,
-            },
-            synchronize_session=False,
-        )
-    )
-    if claimed != 1:
-        db.rollback()
-        raise HTTPException(status_code=400, detail="Bugungi kunlik bonus allaqachon olingan")
-    db.refresh(user)
-    db.add(
-        TokenUsageLog(
-            user_id=user.id,
-            model_name="KUNLIK BONUS",
-            cost=0,
-            remaining_tokens=user.tokens,
-        )
-    )
-    db.commit()
-    return {"ok": True, "bonus": bonus, "tokens": user.tokens, "date": today}
 
 
 @app.post("/api/codes/redeem")

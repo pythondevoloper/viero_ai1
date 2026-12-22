@@ -25,12 +25,12 @@ SITE_URL = os.environ.get("VIERO_SITE_URL", "https://viero.uz").rstrip("/")
 PLAN_TITLES = {
     "pro": "Pro (2,500 token)",
     "plus": "Max (5,000 token)",
-    "ultra": "Ultra (25,000 token)",
+    "ultra": "Ultra (15,000 token)",
 }
 PLAN_PRICES = {
     "pro": "Narxi keyinroq belgilanadi (Pro — 2,500 token)",
     "plus": "Narxi keyinroq belgilanadi (Max — 5,000 token)",
-    "ultra": "Narxi keyinroq belgilanadi (Ultra — 25,000 token)",
+    "ultra": "Narxi keyinroq belgilanadi (Ultra — 15,000 token)",
 }
 USER_PENDING: dict[int, dict[str, str]] = {}
 
@@ -63,7 +63,7 @@ def fetch_live_billing() -> tuple[str, dict[str, str]]:
             prices = {
                 "pro": f"{data.get('pro_price') or PLAN_PRICES['pro']} (Pro — 2,500 token)",
                 "plus": f"{data.get('plus_price') or PLAN_PRICES['plus']} (Max — 5,000 token)",
-                "ultra": f"{data.get('ultra_price') or PLAN_PRICES['ultra']} (Ultra — 25,000 token)",
+                "ultra": f"{data.get('ultra_price') or PLAN_PRICES['ultra']} (Ultra — 15,000 token)",
             }
             return card, prices
     except Exception:
