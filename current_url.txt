@@ -1,1 +1,1 @@
-standart:https://buf-topic-duty-land.trycloudflare.com
+ultra:https://mhz-sandy-giants-apnic.trycloudflare.com
