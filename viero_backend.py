@@ -104,11 +104,17 @@ ALLOWED_ORIGIN_REGEX = os.environ.get(
 
 PLANS: dict[str, dict[str, Any]] = {
     "standart": {"name": "Standart", "tokens": 1000, "daily_bonus": 50},
+    "pro": {"name": "Pro", "tokens": 2500, "daily_bonus": 100},
     "plus": {"name": "Max", "tokens": 5000, "daily_bonus": 150},
     "ultra": {"name": "Ultra", "tokens": 25000, "daily_bonus": 500},
 }
 SUPPORT_STATUSES = ["Yuborildi", "Ko'rib chiqilmoqda", "Hal qilindi"]
-ACTIVATION_PREFIXES = {"standart": "STANDART", "plus": "MAX", "ultra": "ULTRA"}
+ACTIVATION_PREFIXES = {
+    "standart": "STANDART",
+    "pro": "PRO",
+    "plus": "MAX",
+    "ultra": "ULTRA",
+}
 
 MODELS: dict[str, dict[str, Any]] = {
     "neon": {
@@ -120,12 +126,18 @@ MODELS: dict[str, dict[str, Any]] = {
     "vortex": {
         "id": "vortex",
         "name": "Vortex 1.1",
-        "tier": "max",
-        "tier_label": "Max",
+        "tier": "pro",
+        "tier_label": "Pro",
     },
     "helium": {
         "id": "helium",
         "name": "Helium 1.1",
+        "tier": "max",
+        "tier_label": "Max",
+    },
+    "astra": {
+        "id": "astra",
+        "name": "Astra 1.1",
         "tier": "ultra",
         "tier_label": "Ultra",
     },
@@ -162,25 +174,74 @@ PROVIDER_DEFAULTS: dict[str, dict[str, str]] = {
         "default_base_url": "https://router.requesty.ai/v1",
         "key_env": "REQUESTY_API_KEY",
     },
+    "zai": {
+        "label": "Z.AI",
+        "base_url_env": "ZAI_BASE_URL",
+        "default_base_url": "https://api.z.ai/api/paas/v4",
+        "key_env": "ZAI_API_KEY",
+    },
+    "orcarouter": {
+        "label": "OrcaRouter",
+        "base_url_env": "ORCAROUTER_BASE_URL",
+        "default_base_url": "https://api.orcarouter.ai/v1",
+        "key_env": "ORCAROUTER_API_KEY",
+    },
+    "ccode": {
+        "label": "CCode",
+        "base_url_env": "CCODE_BASE_URL",
+        "default_base_url": "https://api.ccode.si/v1",
+        "key_env": "CCODE_API_KEY",
+    },
+    "axforge": {
+        "label": "AxForge",
+        "base_url_env": "AXFORGE_BASE_URL",
+        "default_base_url": "https://api.axforge.ai/v1",
+        "key_env": "AXFORGE_API_KEY",
+    },
 }
 
 API_ROUTES: dict[str, list[dict[str, str]]] = {
     "standart": [
-        {"provider": "requesty", "model": "google/gemma-4-31b-it"},
+        {"provider": "zai", "model": "glm-4.7-flash"},
         {"provider": "groq", "model": "openai/gpt-oss-20b"},
         {"provider": "novita", "model": "qwen/qwen3.8-flash"},
+        {"provider": "requesty", "model": "google/gemma-4-31b-it"},
     ],
-    "max": [
+    "pro": [
+        {"provider": "orcarouter", "model": "deepseek/deepseek-v4.1-flash-1214-free"},
+        {"provider": "ccode", "model": "deepseek-v4.1-flash-1214"},
+        {"provider": "axforge", "model": "deepseek-v4.1-flash"},
         {"provider": "deepseek", "model": "deepseek-flash"},
         {"provider": "opencode", "model": "deepseek-v4.1-flash"},
-        {"provider": "groq", "model": "openai/gpt-oss-120b"},
+    ],
+    "max": [
+        {"provider": "orcarouter", "model": "deepseek/deepseek-v4.1-flash-1214-free"},
+        {"provider": "ccode", "model": "deepseek-v4.1-flash-1214"},
+        {"provider": "axforge", "model": "deepseek-v4.1-flash"},
+        {"provider": "deepseek", "model": "deepseek-flash"},
+        {"provider": "opencode", "model": "deepseek-v4.1-flash"},
     ],
     "ultra": [
         {"provider": "deepseek", "model": "deepseek-v4-pro"},
+        {"provider": "orcarouter", "model": "deepseek/deepseek-v4-pro"},
         {"provider": "opencode", "model": "qwen3.6-plus"},
-        {"provider": "groq", "model": "openai/gpt-oss-120b"},
     ],
     "cli_max": [
+        {
+            "provider": "orcarouter",
+            "model": "deepseek/deepseek-v4.1-flash-1214-free",
+            "cli_key_env": "VIERO_CLI_ORCAROUTER_API_KEY",
+        },
+        {
+            "provider": "ccode",
+            "model": "deepseek-v4.1-flash-1214",
+            "cli_key_env": "VIERO_CLI_CCODE_API_KEY",
+        },
+        {
+            "provider": "axforge",
+            "model": "deepseek-v4.1-flash",
+            "cli_key_env": "VIERO_CLI_AXFORGE_API_KEY",
+        },
         {
             "provider": "deepseek",
             "model": "deepseek-flash",
@@ -193,11 +254,6 @@ API_ROUTES: dict[str, list[dict[str, str]]] = {
             "cli_key_env": "VIERO_CLI_OPENCODE_API_KEY",
             "cli_requires_separate": "1",
         },
-        {
-            "provider": "novita",
-            "model": "deepseek/deepseek-v4.1-flash",
-            "cli_key_env": "VIERO_CLI_NOVITA_API_KEY",
-        },
     ],
     "cli_ultra": [
         {
@@ -207,15 +263,15 @@ API_ROUTES: dict[str, list[dict[str, str]]] = {
             "cli_requires_separate": "1",
         },
         {
+            "provider": "orcarouter",
+            "model": "deepseek/deepseek-v4-pro",
+            "cli_key_env": "VIERO_CLI_ORCAROUTER_API_KEY",
+        },
+        {
             "provider": "opencode",
             "model": "qwen3.6-plus",
             "cli_key_env": "VIERO_CLI_OPENCODE_API_KEY",
             "cli_requires_separate": "1",
-        },
-        {
-            "provider": "novita",
-            "model": "deepseek/deepseek-v4.1-flash",
-            "cli_key_env": "VIERO_CLI_NOVITA_API_KEY",
         },
     ],
 }
@@ -270,22 +326,26 @@ def configured_api_routes(route_key: str) -> list[dict[str, Any]]:
 def api_route_summary() -> dict[str, int]:
     return {
         key: len(configured_api_routes(key))
-        for key in ("standart", "max", "ultra", "cli_max", "cli_ultra")
+        for key in ("standart", "pro", "max", "ultra", "cli_max", "cli_ultra")
     }
 
-PLAN_TIER_RANK = {"standart": 0, "plus": 1, "max": 1, "ultra": 2}
-MODEL_TIER_RANK = {"standart": 0, "max": 1, "ultra": 2}
+PLAN_TIER_RANK = {"standart": 0, "pro": 1, "plus": 2, "max": 2, "ultra": 3}
+MODEL_TIER_RANK = {"standart": 0, "pro": 1, "max": 2, "ultra": 3}
 
 TIER_TO_MODEL = {
     "standart": MODELS["neon"],
     "standard": MODELS["neon"],
     "free": MODELS["neon"],
     "neon": MODELS["neon"],
-    "max": MODELS["vortex"],
-    "plus": MODELS["vortex"],
+    "pro": MODELS["vortex"],
     "vortex": MODELS["vortex"],
-    "ultra": MODELS["helium"],
+    "max": MODELS["helium"],
+    "plus": MODELS["helium"],
     "helium": MODELS["helium"],
+    "dev_plus": MODELS["helium"],
+    "ultra": MODELS["astra"],
+    "astra": MODELS["astra"],
+    "dev_ultra": MODELS["astra"],
 }
 
 try:
@@ -413,6 +473,7 @@ if DB_DRIVER_AVAILABLE:
         __tablename__ = "billing_settings"
 
         id = Column(Integer, primary_key=True, index=True)
+        pro_price = Column(String(120), default="Narxi keyinroq belgilanadi")
         plus_price = Column(String(120), default="Narxi keyinroq belgilanadi")
         ultra_price = Column(String(120), default="Narxi keyinroq belgilanadi")
         card_number = Column(
@@ -483,6 +544,19 @@ if DB_DRIVER_AVAILABLE:
                 )
             except Exception:
                 pass
+        try:
+            _bcols = {
+                c["name"] for c in inspect(_conn).get_columns("billing_settings")
+            }
+        except Exception:
+            _bcols = set()
+        if _bcols and "pro_price" not in _bcols:
+            _conn.execute(
+                text(
+                    "ALTER TABLE billing_settings ADD COLUMN pro_price "
+                    "VARCHAR(120) DEFAULT 'Narxi keyinroq belgilanadi'"
+                )
+            )
         try:
             _conn.execute(
                 text(
@@ -685,6 +759,8 @@ def resolve_model_info(
         return MODELS["vortex"]
     if "helium" in key:
         return MODELS["helium"]
+    if "astra" in key:
+        return MODELS["astra"]
     if tier and tier.strip().lower() in TIER_TO_MODEL:
         return TIER_TO_MODEL[tier.strip().lower()]
     return TIER_TO_MODEL.get(TIER, MODELS["neon"])
@@ -848,12 +924,14 @@ def ensure_model_tier_allowed(user: User, model_info: dict[str, Any]) -> None:  
 
 def required_tier_for_spend_model(resolved: str) -> int | None:
     value = (resolved or "").strip().lower()
-    if value in {"neon", "neon 1.1", "standart", "standard"}:
+    if value in {"neon", "neon 1.1", "standart", "standard", "free"}:
         return 0
-    if value in {"vortex", "vortex 1.1", "dev_plus"}:
+    if value in {"vortex", "vortex 1.1", "pro"}:
         return 1
-    if value in {"helium", "helium 1.1", "dev_ultra"}:
+    if value in {"helium", "helium 1.1", "dev_plus", "max", "plus"}:
         return 2
+    if value in {"astra", "astra 1.1", "dev_ultra", "ultra"}:
+        return 3
     return None
 
 
@@ -1028,9 +1106,11 @@ def _hash_value(value: str) -> str:
 
 
 EFFORT_LEVELS = {"low": "Low", "medium": "Medium", "high": "High"}
-VIDEO_QUALITY_RANK = {"std": 0, "plus": 1, "ultra": 2, "ultra4k": 2}
-IMAGE_QUALITY_RANK = {"std": 0, "plus": 1, "ultra": 2}
+VIDEO_QUALITY_RANK = {"std": 0, "plus": 2, "ultra": 3, "ultra4k": 3}
+IMAGE_QUALITY_RANK = {"std": 0, "plus": 2, "ultra": 3}
 SPEND_ALLOWED_MODELS = {
+    "astra",
+    "astra 1.1",
     "auto",
     "chat",
     "dev",
@@ -1040,12 +1120,16 @@ SPEND_ALLOWED_MODELS = {
     "helium",
     "helium 1.1",
     "image",
+    "max",
     "neon",
     "neon 1.1",
     "office",
+    "plus",
+    "pro",
     "social",
     "standard",
     "standart",
+    "ultra",
     "video",
     "vortex",
     "vortex 1.1",
@@ -1153,8 +1237,9 @@ def _issue_usage_ticket(db: Session, user: User, model_name: str, cost: int) -> 
 
 TICKET_MODEL_ALIASES = {
     "neon": {"neon", "neon 1.1", "standart", "standard", "free", "chat", "dev"},
-    "vortex": {"vortex", "vortex 1.1", "dev_plus"},
-    "helium": {"helium", "helium 1.1", "dev_ultra"},
+    "vortex": {"vortex", "vortex 1.1", "pro"},
+    "helium": {"helium", "helium 1.1", "dev_plus", "max", "plus"},
+    "astra": {"astra", "astra 1.1", "dev_ultra", "ultra"},
 }
 
 
@@ -1767,6 +1852,7 @@ class AdminTicketStatusRequest(BaseModel):
 
 
 class BillingConfigRequest(BaseModel):
+    pro_price: str = ""
     plus_price: str
     ultra_price: str
     card_number: str
@@ -1856,6 +1942,7 @@ def _record_admin_failure(ip: str) -> None:
 
 def _billing_dict(db: Session | None) -> dict[str, str]:  # type: ignore[valid-type]
     defaults = {
+        "pro_price": os.environ.get("PRICE_PRO", "Narxi keyinroq belgilanadi"),
         "plus_price": os.environ.get("PRICE_PLUS", "Narxi keyinroq belgilanadi"),
         "ultra_price": os.environ.get("PRICE_ULTRA", "Narxi keyinroq belgilanadi"),
         "card_number": os.environ.get(
@@ -1867,6 +1954,7 @@ def _billing_dict(db: Session | None) -> dict[str, str]:  # type: ignore[valid-t
         row = db.query(BillingSettings).first()
         if row:
             return {
+                "pro_price": row.pro_price,
                 "plus_price": row.plus_price,
                 "ultra_price": row.ultra_price,
                 "card_number": row.card_number,
@@ -1915,7 +2003,7 @@ async def download_cli(request: Request, db: Session = Depends(get_db)):
 @app.get("/health")
 async def health():
     summary = api_route_summary()
-    web_ready = all(summary[key] > 0 for key in ("standart", "max", "ultra"))
+    web_ready = all(summary[key] > 0 for key in ("standart", "pro", "max", "ultra"))
     return {
         "status": "ok" if (web_ready and DB_DRIVER_AVAILABLE) else "degraded",
         "api": web_ready,
@@ -1951,7 +2039,7 @@ async def api_models(request: Request):
 async def api_tags(request: Request):
     check_rate(request)
     models: list[dict[str, Any]] = []
-    for tier in ("standart", "max", "ultra"):
+    for tier in ("standart", "pro", "max", "ultra"):
         for route in configured_api_routes(tier):
             models.append(
                 {
@@ -2147,7 +2235,7 @@ async def api_tokens_spend(
     if required_rank is not None:
         current_rank = PLAN_TIER_RANK.get(canonical_plan(user.plan_key), 0)
         if current_rank < required_rank:
-            required_label = {0: "Standart", 1: "Max", 2: "Ultra"}[required_rank]
+            required_label = {0: "Standart", 1: "Pro", 2: "Max", 3: "Ultra"}[required_rank]
             raise HTTPException(
                 status_code=403,
                 detail=f"{resolved.title()} uchun kamida {required_label} tarifi kerak",
@@ -2390,8 +2478,8 @@ async def telegram_start_link(
 ):
     check_rate(request)
     plan_key = canonical_plan(body.plan_key)
-    if plan_key not in {"plus", "ultra"}:
-        raise HTTPException(status_code=400, detail="Faqat Max yoki Ultra tarifini olish mumkin")
+    if plan_key not in {"pro", "plus", "ultra"}:
+        raise HTTPException(status_code=400, detail="Faqat Pro, Max yoki Ultra tarifini olish mumkin")
     if not TELEGRAM_BOT_USERNAME:
         raise HTTPException(
             status_code=503,
@@ -2894,26 +2982,35 @@ async def admin_update_billing_config(
 ):
     _require_db()
     require_admin(request)
+    pro_price = (body.pro_price or "").strip()[:120]
     plus_price = (body.plus_price or "").strip()[:120]
     ultra_price = (body.ultra_price or "").strip()[:120]
     card_number = (body.card_number or "").strip()[:160]
     if not plus_price or not ultra_price or len(card_number) < 4:
         raise HTTPException(status_code=400, detail="Narxlar va karta raqami to'ldirilishi shart")
     row = db.query(BillingSettings).first()
+    if not pro_price:
+        pro_price = (
+            (row.pro_price if row and row.pro_price else "")
+            or os.environ.get("PRICE_PRO", "Narxi keyinroq belgilanadi")
+        )
     if not row:
         row = BillingSettings(
+            pro_price=pro_price,
             plus_price=plus_price,
             ultra_price=ultra_price,
             card_number=card_number,
         )
         db.add(row)
     else:
+        row.pro_price = pro_price
         row.plus_price = plus_price
         row.ultra_price = ultra_price
         row.card_number = card_number
     db.commit()
     return {
         "ok": True,
+        "pro_price": row.pro_price,
         "plus_price": row.plus_price,
         "ultra_price": row.ultra_price,
         "card_number": row.card_number,

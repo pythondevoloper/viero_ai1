@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Telegram Tarif To'lov Boti (Max / Ultra)
-========================================
+Telegram Tarif To'lov Boti (Pro / Max / Ultra)
+================================================
 Sayt /api/telegram/start-link orqali yaratilgan bir martalik token bilan ishlaydi.
 To'lov admin tomonidan tasdiqlanganda backend foydalanuvchi tarifini avtomatik faollashtiradi.
 """
@@ -23,10 +23,12 @@ BOT_API_SECRET = os.environ.get("VIERO_BOT_SECRET", "").strip()
 SITE_URL = os.environ.get("VIERO_SITE_URL", "https://viero.uz").rstrip("/")
 
 PLAN_TITLES = {
+    "pro": "Pro (2,500 token)",
     "plus": "Max (5,000 token)",
     "ultra": "Ultra (25,000 token)",
 }
 PLAN_PRICES = {
+    "pro": "Narxi keyinroq belgilanadi (Pro — 2,500 token)",
     "plus": "Narxi keyinroq belgilanadi (Max — 5,000 token)",
     "ultra": "Narxi keyinroq belgilanadi (Ultra — 25,000 token)",
 }
@@ -59,6 +61,7 @@ def fetch_live_billing() -> tuple[str, dict[str, str]]:
         if code == 200:
             card = data.get("card_number") or CARD_NUMBER
             prices = {
+                "pro": f"{data.get('pro_price') or PLAN_PRICES['pro']} (Pro — 2,500 token)",
                 "plus": f"{data.get('plus_price') or PLAN_PRICES['plus']} (Max — 5,000 token)",
                 "ultra": f"{data.get('ultra_price') or PLAN_PRICES['ultra']} (Ultra — 25,000 token)",
             }
@@ -141,7 +144,7 @@ def handle_start(chat_id: int, arg: str) -> None:
         status = str(info.get("status") or "").lower()
         plan_key = str(info.get("plan_key") or "").lower()
         if plan_key not in PLAN_TITLES:
-            send_message(chat_id, "Tarif turi noto'g'ri. Saytdan Max yoki Ultra ni qayta tanlang.", site_keyboard())
+            send_message(chat_id, "Tarif turi noto'g'ri. Saytdan Pro, Max yoki Ultra ni qayta tanlang.", site_keyboard())
             return
         if status == "expired":
             send_message(chat_id, "Bu to'lov havolasi muddati tugagan. Saytdan yangi havola oling.", site_keyboard())
@@ -223,7 +226,10 @@ def handle_update(update: dict) -> None:
             err = str(resp.get("detail") or "To'lovni tasdiqlab bo'lmadi")
             answer_callback(cb_id, err[:180])
             return
-        plan_name = str(resp.get("plan_name") or ("Ultra" if resp.get("plan_key") == "ultra" else "Max"))
+        plan_name = str(
+            resp.get("plan_name")
+            or {"pro": "Pro", "plus": "Max", "ultra": "Ultra"}.get(resp.get("plan_key"), "Max")
+        )
         answer_callback(cb_id, f"{plan_name} tasdiqlandi!" if action == "approve" else "Rad etildi")
         if action == "approve":
             send_message(

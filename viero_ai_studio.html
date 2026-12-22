@@ -100,20 +100,20 @@
 </head>
 <body class="h-screen flex overflow-hidden antialiased selection:bg-[#C96442]/30 selection:text-white">
 
-  <!-- Tariflar (Standart / Plus / Ultra) Modali -->
+  <!-- Tariflar (Standart / Pro / Max / Ultra) Modali -->
   <div id="plans-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="liquid-glass w-full max-w-3xl rounded-3xl overflow-hidden max-h-[90vh] overflow-y-auto">
+    <div class="liquid-glass w-full max-w-4xl rounded-3xl overflow-hidden max-h-[90vh] overflow-y-auto">
       <div class="px-5 py-4 border-b border-[#2E2E2B] flex items-center justify-between">
         <div>
           <h3 class="text-base font-semibold text-[#ECEAE4]">AI Tariflari</h3>
-          <p class="text-xs text-[#9E9B93] mt-0.5">Plus yoki Ultra sotib olish uchun Telegram botga o'ting va to'lov chekini yuboring.</p>
+          <p class="text-xs text-[#9E9B93] mt-0.5">Pro, Max yoki Ultra sotib olish uchun Telegram botga o'ting va to'lov chekini yuboring.</p>
         </div>
         <button id="close-plans-modal" type="button" class="p-1.5 rounded-lg text-[#9E9B93] hover:text-white hover:bg-[#2E2E2B]">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <div class="p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <!-- Standart -->
         <div class="plan-card rounded-xl bg-[#262624] border border-[#383834] p-4 flex flex-col justify-between gap-4" data-plan="standart">
           <div>
@@ -124,13 +124,35 @@
             <div class="mt-3 text-2xl font-bold text-[#ECEAE4]">1,000 <span class="text-xs font-normal text-[#9E9B93]">token</span></div>
             <div class="text-[11px] text-[#9E9B93] mt-1">Narxi: Bepul</div>
             <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
-  <li class="text-[#ECEAE4] font-medium">• Neon 1.1 (Requesty / Groq / Novita)</li>
+  <li class="text-[#ECEAE4] font-medium">• Neon 1.1 (Z.AI / Groq / Novita)</li>
 </ul>
           </div>
           <button type="button" class="select-plan-btn w-full py-2 rounded-lg text-xs font-medium bg-[#32322E] hover:bg-[#3E3E39] text-[#ECEAE4] transition-colors" data-plan="standart">Tanlash</button>
         </div>
 
-        <!-- Plus -->
+        <!-- Pro -->
+        <div class="plan-card rounded-xl bg-[#262624] border border-sky-500/60 p-4 flex flex-col justify-between gap-4" data-plan="pro">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-semibold text-[#ECEAE4]">Pro</span>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">Yangi</span>
+            </div>
+            <div class="mt-3 text-2xl font-bold text-[#ECEAE4]">2,500 <span class="text-xs font-normal text-[#9E9B93]">token</span></div>
+            <div id="pro-price-label" class="text-[11px] text-sky-300 mt-1">Narxi: keyinroq belgilanadi</div>
+            <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
+              <li>• 2.5x ko'proq umumiy token</li>
+              <li>• Kunlik +100 bonus token</li>
+              <li class="text-[#ECEAE4] font-medium">• Vortex 1.1 (OrcaRouter / ccode / Axforge)</li>
+              <li>• Telegram bot orqali to'lov (@veiro_pay_bot)</li>
+            </ul>
+          </div>
+          <button type="button" class="buy-tg-btn w-full py-2 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white transition-colors flex items-center justify-center gap-1.5" data-plan="pro">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span>Telegram botdan olish</span>
+          </button>
+        </div>
+
+        <!-- Max -->
         <div class="plan-card rounded-xl bg-[#262624] border border-[#D97757]/60 p-4 flex flex-col justify-between gap-4" data-plan="plus">
           <div>
             <div class="flex items-center justify-between">
@@ -141,7 +163,7 @@
             <div id="plus-price-label" class="text-[11px] text-[#D97757] mt-1">Narxi: keyinroq belgilanadi</div>
             <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
   <li>• 5x ko'proq umumiy token</li>
-  <li class="text-[#ECEAE4] font-medium">• Vortex 1.1 (DeepSeek / OpenCode Zen / Groq)</li>
+  <li class="text-[#ECEAE4] font-medium">• Helium 1.1 (OrcaRouter / ccode / Axforge)</li>
   <li class="text-[#ECEAE4] font-medium">• Viero CLI (Agent qobig'i: Tools, Ruxsatlar, MCP, Subagent)</li>
   <li>• Telegram bot orqali to'lov (@veiro_pay_bot)</li>
 </ul>
@@ -163,7 +185,7 @@
             <div id="ultra-price-label" class="text-[11px] text-purple-300 mt-1">Narxi: keyinroq belgilanadi</div>
             <ul class="mt-3 space-y-1.5 text-xs text-[#B8B5AD]">
   <li>• 25x maksimal token limiti</li>
-  <li class="text-[#ECEAE4] font-medium">• Helium 1.1 (DeepSeek / OpenCode Zen / Groq)</li>
+  <li class="text-[#ECEAE4] font-medium">• Astra 1.1 (DeepSeek / OrcaRouter)</li>
   <li class="text-[#ECEAE4] font-medium">• Viero CLI (to'liq) + barcha Max imkoniyatlari</li>
   <li>• Telegram bot orqali to'lov (@veiro_pay_bot)</li>
 </ul>
@@ -189,7 +211,7 @@
       <div class="px-5 pb-5">
         <div class="rounded-xl bg-[#191917] border border-[#2E2E2B] p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <div class="text-xs text-[#9E9B93] shrink-0">Admin bergan kod bormi?</div>
-          <input id="activation-code-input" type="text" placeholder="Masalan: MAX-2026-XXXX yoki ULTRA-2026-XXXX" class="flex-1 bg-[#262624] border border-[#383834] rounded-lg px-3 py-1.5 text-xs text-[#ECEAE4] outline-none focus:border-[#D97757]" />
+          <input id="activation-code-input" type="text" placeholder="Masalan: PRO-2026-XXXX, MAX-2026-XXXX yoki ULTRA-2026-XXXX" class="flex-1 bg-[#262624] border border-[#383834] rounded-lg px-3 py-1.5 text-xs text-[#ECEAE4] outline-none focus:border-[#D97757]" />
           <button id="redeem-code-btn" type="button" class="px-3.5 py-1.5 rounded-lg bg-[#D97757] hover:bg-[#C96442] text-white text-xs font-medium transition-colors shrink-0">Faollashtirish</button>
         </div>
       </div>
@@ -211,7 +233,7 @@
         <div class="rounded-xl bg-[#191917] border border-[#2E2E2B] p-3.5 flex items-center justify-between gap-3">
           <div>
             <div class="font-semibold text-[#ECEAE4]">Kunlik Bepul Token Bonusi</div>
-            <div id="daily-bonus-desc" class="text-[11px] text-[#9E9B93] mt-0.5">Max: +150 • Ultra: +500 • Standart: +50 token/kun</div>
+            <div id="daily-bonus-desc" class="text-[11px] text-[#9E9B93] mt-0.5">Ultra: +500 • Max: +150 • Pro: +100 • Standart: +50 token/kun</div>
           </div>
           <button id="daily-bonus-btn" type="button" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition-colors">Bonus olish</button>
         </div>
@@ -220,24 +242,25 @@
       <!-- #1: Tariflar Taqqoslash Jadvali -->
       <div class="px-5 pb-4">
         <details class="rounded-xl bg-[#191917] border border-[#2E2E2B] p-3.5 text-xs">
-          <summary class="cursor-pointer font-semibold text-[#ECEAE4] select-none">Tariflar Taqqoslash Jadvali (Standart vs Max vs Ultra)</summary>
+          <summary class="cursor-pointer font-semibold text-[#ECEAE4] select-none">Tariflar Taqqoslash Jadvali (Standart vs Pro vs Max vs Ultra)</summary>
           <div class="mt-3 overflow-x-auto">
             <table class="w-full text-left border-collapse text-[11px]">
               <thead>
                 <tr class="border-b border-[#2E2E2B] text-[#9E9B93]">
                   <th class="py-1.5 pr-3">Model / Funksiya</th>
                   <th class="py-1.5 px-2">Standart</th>
+                  <th class="py-1.5 px-2 text-sky-300">Pro</th>
                   <th class="py-1.5 px-2 text-[#D97757]">Max</th>
                   <th class="py-1.5 pl-2 text-purple-300">Ultra</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-[#2E2E2B]/60 text-[#D8D6CF]">
-                <tr><td class="py-1.5 pr-3">Viero Dev</td><td class="px-2">Tezkor kod</td><td class="px-2">Figma → Frontend</td><td class="pl-2">Multi-Screen + Full-Stack + Docker</td></tr>
-                <tr><td class="py-1.5 pr-3">Viero Chat</td><td class="px-2">Oddiy maslahat</td><td class="px-2">Yozuvchi, Tarjimon, Xulosa</td><td class="pl-2">Strateg, A vs B, Simulyator, Xotira</td></tr>
-                <tr><td class="py-1.5 pr-3">Viero Image</td><td class="px-2">Oddiy sifat</td><td class="px-2">HD 2K, Filtr, Shablon, Tiniq HD</td><td class="pl-2">4K, 2x Variant, 2×2 Kollaj, QR, WebP</td></tr>
-                <tr><td class="py-1.5 pr-3">Viero Video</td><td class="px-2">360p • 2.5s</td><td class="px-2">720p HD • 5s + Rasmdan video</td><td class="pl-2">1080p/4K • 8s • 3 sahna • LUT • Beat</td></tr>
-                <tr><td class="py-1.5 pr-3">Office v1</td><td class="px-2">Word/Excel/PPT</td><td class="px-2">Shartnoma/CV, =AVERAGE, 7 slayd</td><td class="pl-2">3-in-1 Paket, Invoice, Audit, Muhr+QR</td></tr>
-                <tr><td class="py-1.5 pr-3 font-semibold">Viero CLI</td><td class="px-2 text-rose-400">Yopiq</td><td class="px-2 text-emerald-400">Ochiq ✓</td><td class="pl-2 text-emerald-400">Ochiq (Maksimal) ✓</td></tr>
+                <tr><td class="py-1.5 pr-3">Viero Dev</td><td class="px-2">Tezkor kod</td><td class="px-2">Standart darajasi</td><td class="px-2">Figma → Frontend</td><td class="pl-2">Multi-Screen + Full-Stack + Docker</td></tr>
+                <tr><td class="py-1.5 pr-3">Viero Chat</td><td class="px-2">Oddiy maslahat</td><td class="px-2">Standart darajasi</td><td class="px-2">Yozuvchi, Tarjimon, Xulosa</td><td class="pl-2">Strateg, A vs B, Simulyator, Xotira</td></tr>
+                <tr><td class="py-1.5 pr-3">Viero Image</td><td class="px-2">Oddiy sifat</td><td class="px-2">Standart darajasi</td><td class="px-2">HD 2K, Filtr, Shablon, Tiniq HD</td><td class="pl-2">4K, 2x Variant, 2×2 Kollaj, QR, WebP</td></tr>
+                <tr><td class="py-1.5 pr-3">Viero Video</td><td class="px-2">360p • 2.5s</td><td class="px-2">Standart darajasi</td><td class="px-2">720p HD • 5s + Rasmdan video</td><td class="pl-2">1080p/4K • 8s • 3 sahna • LUT • Beat</td></tr>
+                <tr><td class="py-1.5 pr-3">Office v1</td><td class="px-2">Word/Excel/PPT</td><td class="px-2">Standart darajasi</td><td class="px-2">Shartnoma/CV, =AVERAGE, 7 slayd</td><td class="pl-2">3-in-1 Paket, Invoice, Audit, Muhr+QR</td></tr>
+                <tr><td class="py-1.5 pr-3 font-semibold">Viero CLI</td><td class="px-2 text-rose-400">Yopiq</td><td class="px-2 text-rose-400">Yopiq</td><td class="px-2 text-emerald-400">Ochiq ✓</td><td class="pl-2 text-emerald-400">Ochiq (Maksimal) ✓</td></tr>
               </tbody>
             </table>
           </div>
@@ -476,7 +499,7 @@
     </div>
   </div>
 
-  <!-- Admin Panel Modali (Admin Plus / Ultra berish uchun) -->
+  <!-- Admin Panel Modali (Admin Standart / Pro / Max / Ultra berish uchun) -->
   <div id="admin-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="liquid-glass w-full max-w-lg rounded-3xl overflow-hidden">
       <div class="px-5 py-4 border-b border-[#2E2E2B] flex items-center justify-between">
@@ -503,9 +526,10 @@
           <input id="admin-target-user" type="text" placeholder="masalan: user@gmail.com yoki TG ID" class="w-full bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-xs text-[#ECEAE4] outline-none focus:border-[#D97757]" />
         </div>
 
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <button type="button" class="admin-grant-btn py-2 rounded-lg bg-[#32322E] hover:bg-[#3E3E39] text-xs font-medium text-[#ECEAE4]" data-plan="standart">Standart berish</button>
-          <button type="button" class="admin-grant-btn py-2 rounded-lg bg-[#D97757] hover:bg-[#C96442] text-xs font-medium text-white" data-plan="plus">Plus berish</button>
+          <button type="button" class="admin-grant-btn py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white" data-plan="pro">Pro berish</button>
+          <button type="button" class="admin-grant-btn py-2 rounded-lg bg-[#D97757] hover:bg-[#C96442] text-xs font-medium text-white" data-plan="plus">Max berish</button>
           <button type="button" class="admin-grant-btn py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-medium text-white" data-plan="ultra">Ultra berish</button>
         </div>
 
@@ -524,7 +548,8 @@
 
         <div class="space-y-2 pt-2 border-t border-[#2E2E2B]">
           <div class="text-xs font-medium text-[#9E9B93]">Tarif narxlari va To'lov karta raqami</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="admin-price-pro" type="text" placeholder="Pro narxi (masalan: 29 000 so'm)" class="bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-xs text-[#ECEAE4] outline-none focus:border-[#D97757]" />
             <input id="admin-price-plus" type="text" placeholder="Max narxi (masalan: 49 000 so'm)" class="bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-xs text-[#ECEAE4] outline-none focus:border-[#D97757]" />
             <input id="admin-price-ultra" type="text" placeholder="Ultra narxi (masalan: 149 000 so'm)" class="bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-xs text-[#ECEAE4] outline-none focus:border-[#D97757]" />
           </div>
@@ -775,6 +800,7 @@
             <label for="calc-plan" class="text-[#9E9B93]">Tarif</label>
             <select id="calc-plan" class="w-full bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-[#ECEAE4] outline-none">
               <option value="standart">Standart (1000)</option>
+              <option value="pro">Pro (2500)</option>
               <option value="plus">Max (5000)</option>
               <option value="ultra">Ultra (25000)</option>
             </select>
@@ -7617,6 +7643,7 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
 
     const PLANS = {
       standart: { name: "Standart", tokens: 1000, price: "Bepul" },
+      pro: { name: "Pro", tokens: 2500, price: "Narxi keyinroq belgilanadi" },
       plus: { name: "Max", tokens: 5000, price: "Narxi keyinroq belgilanadi" },
       ultra: { name: "Ultra", tokens: 25000, price: "Narxi keyinroq belgilanadi" }
     };
@@ -7714,8 +7741,8 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
     async function openTelegramForPlan(planKey) {
       const plan = PLANS[planKey];
       if (!plan) return;
-      if (planKey !== "plus" && planKey !== "ultra") {
-        showToast("Telegram to'lovi faqat Max va Ultra tariflarida ishlaydi.");
+      if (planKey !== "pro" && planKey !== "plus" && planKey !== "ultra") {
+        showToast("Telegram to'lovi faqat Pro, Max va Ultra tariflarida ishlaydi.");
         return;
       }
       const popup = window.open("", "_blank");
@@ -7964,11 +7991,11 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
         document.getElementById("plans-modal")?.classList.add("hidden");
         return;
       }
-      if (planKey === "plus" || planKey === "ultra") {
+      if (planKey === "pro" || planKey === "plus" || planKey === "ultra") {
         openTelegramForPlan(planKey);
         return;
       }
-      showToast("Tarif serverdagi tasdiq orqali o'zgartiriladi. Max/Ultra uchun Telegram to'lovidan foydalaning.");
+      showToast("Tarif serverdagi tasdiq orqali o'zgartiriladi. Pro/Max/Ultra uchun Telegram to'lovidan foydalaning.");
     }
 
     function updateVieroDevBadge() {
@@ -7980,6 +8007,10 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
         badge.textContent = "ULTRA";
         badge.className = "text-[10px] px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-300 font-semibold";
         desc.textContent = "Figma (Desktop+Mobile) + Full-Stack (Next.js, FastAPI, SQL, Docker)";
+      } else if (p === "pro") {
+        badge.textContent = "PRO";
+        badge.className = "text-[10px] px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 font-semibold";
+        desc.textContent = "Pro tarifi: Vortex 1.1 modeli, 2,500 token va Standart darajadagi funksiyalar";
       } else if (p === "plus") {
         badge.textContent = "MAX";
         badge.className = "text-[10px] px-1.5 py-0.5 rounded bg-[#D97757]/25 text-[#D97757] font-semibold";
@@ -7998,6 +8029,11 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
           vBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-300 font-semibold";
           vDesc.textContent = "Kino sifatli 8s video (3 sahna, rang filtri, 4K va rasmdan video)";
           if (vQual) vQual.value = "ultra";
+        } else if (p === "pro") {
+          vBadge.textContent = "PRO";
+          vBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 font-semibold";
+          vDesc.textContent = "Pro tarifi: Vortex 1.1 modeli, hozircha Standart video sifati";
+          if (vQual) vQual.value = "std";
         } else if (p === "plus") {
           vBadge.textContent = "MAX";
           vBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-[#D97757]/25 text-[#D97757] font-semibold";
@@ -8020,6 +8056,11 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
           iBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-300 font-semibold";
           iDesc.textContent = "4K sifat, rasmdan uslublash va rasmga yozuv qo'shish";
           if (iQual) iQual.value = "ultra";
+        } else if (p === "pro") {
+          iBadge.textContent = "PRO";
+          iBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 font-semibold";
+          iDesc.textContent = "Pro tarifi: Vortex 1.1 modeli, hozircha Standart rasm sifati";
+          if (iQual) iQual.value = "std";
         } else if (p === "plus") {
           iBadge.textContent = "MAX";
           iBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-[#D97757]/25 text-[#D97757] font-semibold";
@@ -8040,6 +8081,10 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
           cBadge.textContent = "ULTRA";
           cBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-300 font-semibold";
           cDesc.textContent = "Chat Ultra: Strateg, 7 kunlik reja, Ustoz va Chuqur tahlil";
+        } else if (p === "pro") {
+          cBadge.textContent = "PRO";
+          cBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 font-semibold";
+          cDesc.textContent = "Pro tarifi: Vortex 1.1 modeli, hozircha Standart chat imkoniyatlari";
         } else if (p === "plus") {
           cBadge.textContent = "MAX";
           cBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-[#D97757]/25 text-[#D97757] font-semibold";
@@ -8059,6 +8104,10 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
           oBadge.textContent = "ULTRA";
           oBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-300 font-semibold";
           oDesc.textContent = "To'liq biznes paket: 5-slayd PowerPoint, Excel formulali jadval, Word shartnoma";
+        } else if (p === "pro") {
+          oBadge.textContent = "PRO";
+          oBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 font-semibold";
+          oDesc.textContent = "Pro tarifi: Vortex 1.1 modeli, hozircha Standart Office imkoniyatlari";
         } else if (p === "plus" || p === "max") {
           oBadge.textContent = "MAX";
           oBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-[#D97757]/25 text-[#D97757] font-semibold";
@@ -8076,6 +8125,10 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
           sBadge.textContent = "ULTRA";
           sBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-purple-500/25 text-purple-300 font-semibold";
           sDesc.textContent = "Cross-Posting (hamma tarmoq), Viral CTR Audit va Haftalik KPI CSV";
+        } else if (p === "pro") {
+          sBadge.textContent = "PRO";
+          sBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-sky-500/25 text-sky-300 font-semibold";
+          sDesc.textContent = "Pro tarifi: Vortex 1.1 modeli, hozircha Standart Social imkoniyatlari";
         } else if (p === "plus" || p === "max") {
           sBadge.textContent = "MAX";
           sBadge.className = "text-[10px] px-1.5 py-0.5 rounded bg-[#D97757]/25 text-[#D97757] font-semibold";
@@ -8117,7 +8170,7 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
         const todayStr = new Date().toISOString().slice(0, 10);
         let claimed = false;
         try { claimed = localStorage.getItem(DAILY_BONUS_KEY) === todayStr; } catch (_) {}
-        const amt = actPlan === "ultra" ? 500 : ((actPlan === "plus" || actPlan === "max") ? 150 : 50);
+        const amt = actPlan === "ultra" ? 500 : ((actPlan === "plus" || actPlan === "max") ? 150 : (actPlan === "pro" ? 100 : 50));
         bonusBtn.textContent = claimed ? "Bugungi bonus olindi ✓" : `+${amt} token olish`;
         bonusBtn.disabled = claimed;
         bonusBtn.classList.toggle("opacity-50", claimed);
@@ -11157,7 +11210,7 @@ TELEGRAM_BOT_TOKEN=
       if (fallbackLocal) {
         try { localStorage.setItem(DAILY_BONUS_KEY, todayStr); } catch (_) {}
         const actPlan = getActivePlan();
-        const amt = actPlan === "ultra" ? 500 : ((actPlan === "plus" || actPlan === "max") ? 150 : 50);
+        const amt = actPlan === "ultra" ? 500 : ((actPlan === "plus" || actPlan === "max") ? 150 : (actPlan === "pro" ? 100 : 50));
         setGlobalTokens(getGlobalTokens() + amt);
         renderPlansModalState();
         showToast(`Kunlik bonus qo'shildi: +${amt} token!`);
@@ -12332,11 +12385,11 @@ TELEGRAM_BOT_TOKEN=
 
     // === 6. TOKEN KALKULYATORI ===
     const CALC_COSTS = {
-      chat: { standart: 15, plus: 20, ultra: 30 },
-      dev: { standart: 30, plus: 45, ultra: 65 },
-      image: { standart: 25, plus: 40, ultra: 60 },
-      video: { standart: 40, plus: 60, ultra: 95 },
-      office: { standart: 20, plus: 30, ultra: 45 }
+      chat: { standart: 15, pro: 15, plus: 20, ultra: 30 },
+      dev: { standart: 30, pro: 30, plus: 45, ultra: 65 },
+      image: { standart: 25, pro: 25, plus: 40, ultra: 60 },
+      video: { standart: 40, pro: 40, plus: 60, ultra: 95 },
+      office: { standart: 20, pro: 20, plus: 30, ultra: 45 }
     };
     function updateTokenCalc() {
       const model = document.getElementById("calc-model")?.value || "chat";
@@ -13102,6 +13155,7 @@ TELEGRAM_BOT_TOKEN=
     // === ADMIN TARIF NARXLARI VA TO'LOV KARTASI ===
     const BILLING_CFG_KEY = "viero_billing_config";
     const DEFAULT_BILLING_CFG = {
+      proPrice: "Narxi keyinroq belgilanadi",
       plusPrice: "Narxi keyinroq belgilanadi",
       ultraPrice: "Narxi keyinroq belgilanadi",
       cardNumber: "Admin paneldan belgilanadi",
@@ -13118,12 +13172,15 @@ TELEGRAM_BOT_TOKEN=
     function renderBillingConfig() {
       const cfg = getBillingConfig();
       if (typeof PLANS !== "undefined") {
+        PLANS.pro.price = cfg.proPrice;
         PLANS.plus.price = cfg.plusPrice;
         PLANS.ultra.price = cfg.ultraPrice;
       }
+      const proLbl = document.getElementById("pro-price-label");
       const plusLbl = document.getElementById("plus-price-label");
       const ultraLbl = document.getElementById("ultra-price-label");
       const cardLbl = document.getElementById("plans-card-number-text");
+      if (proLbl) proLbl.textContent = "Narxi: " + cfg.proPrice;
       if (plusLbl) plusLbl.textContent = "Narxi: " + cfg.plusPrice;
       if (ultraLbl) ultraLbl.textContent = "Narxi: " + cfg.ultraPrice;
       if (cardLbl) cardLbl.textContent = cfg.cardNumber;
@@ -13133,9 +13190,11 @@ TELEGRAM_BOT_TOKEN=
         window.VIERO_TELEGRAM_BOT_USERNAME = bot;
       }
 
+      const inpPro = document.getElementById("admin-price-pro");
       const inpPlus = document.getElementById("admin-price-plus");
       const inpUltra = document.getElementById("admin-price-ultra");
       const inpCard = document.getElementById("admin-card-number");
+      if (inpPro && document.activeElement !== inpPro) inpPro.value = cfg.proPrice;
       if (inpPlus && document.activeElement !== inpPlus) inpPlus.value = cfg.plusPrice;
       if (inpUltra && document.activeElement !== inpUltra) inpUltra.value = cfg.ultraPrice;
       if (inpCard && document.activeElement !== inpCard) inpCard.value = cfg.cardNumber;
@@ -13149,14 +13208,15 @@ TELEGRAM_BOT_TOKEN=
     });
 
     document.getElementById("admin-save-billing-btn")?.addEventListener("click", async () => {
+      const proPrice = (document.getElementById("admin-price-pro")?.value || "").trim() || DEFAULT_BILLING_CFG.proPrice;
       const plusPrice = (document.getElementById("admin-price-plus")?.value || "").trim() || DEFAULT_BILLING_CFG.plusPrice;
       const ultraPrice = (document.getElementById("admin-price-ultra")?.value || "").trim() || DEFAULT_BILLING_CFG.ultraPrice;
       const cardNumber = (document.getElementById("admin-card-number")?.value || "").trim() || DEFAULT_BILLING_CFG.cardNumber;
-      const nextCfg = { ...getBillingConfig(), plusPrice, ultraPrice, cardNumber };
+      const nextCfg = { ...getBillingConfig(), proPrice, plusPrice, ultraPrice, cardNumber };
       try {
         await adminFetch("/api/admin/billing-config", {
           method: "POST",
-          body: JSON.stringify({ plus_price: plusPrice, ultra_price: ultraPrice, card_number: cardNumber })
+          body: JSON.stringify({ pro_price: proPrice, plus_price: plusPrice, ultra_price: ultraPrice, card_number: cardNumber })
         });
       } catch (e) {
         showToast("Saqlanmadi: " + e.message);
@@ -13175,8 +13235,9 @@ TELEGRAM_BOT_TOKEN=
         const r = await fetch(vieroApi("/api/billing-config"));
         if (r.ok) {
           const d = await r.json();
-          if (d && (d.plus_price || d.card_number || d.telegram_bot_username)) {
+          if (d && (d.pro_price || d.plus_price || d.card_number || d.telegram_bot_username)) {
             localStorage.setItem(BILLING_CFG_KEY, JSON.stringify({
+              proPrice: d.pro_price || DEFAULT_BILLING_CFG.proPrice,
               plusPrice: d.plus_price || DEFAULT_BILLING_CFG.plusPrice,
               ultraPrice: d.ultra_price || DEFAULT_BILLING_CFG.ultraPrice,
               cardNumber: d.card_number || DEFAULT_BILLING_CFG.cardNumber,
@@ -13351,11 +13412,12 @@ TELEGRAM_BOT_TOKEN=
   let isApplying = false;
 
   const V8_MODELS = {
-    neon:   { id: "neon",   name: "Neon 1.1",   tier: "standart", tierLabel: "Standart", apiLabel: "Requesty / Groq / Novita" },
-    vortex: { id: "vortex", name: "Vortex 1.1", tier: "max",      tierLabel: "Max",      apiLabel: "DeepSeek / OpenCode Zen / Groq" },
-    helium: { id: "helium", name: "Helium 1.1", tier: "ultra",    tierLabel: "Ultra",    apiLabel: "DeepSeek / OpenCode Zen / Groq" }
+    neon:   { id: "neon",   name: "Neon 1.1",   tier: "standart", tierLabel: "Standart", apiLabel: "Z.AI / Groq / Novita" },
+    vortex: { id: "vortex", name: "Vortex 1.1", tier: "pro",      tierLabel: "Pro",      apiLabel: "OrcaRouter / ccode / Axforge" },
+    helium: { id: "helium", name: "Helium 1.1", tier: "max",      tierLabel: "Max",      apiLabel: "OrcaRouter / ccode / Axforge" },
+    astra:  { id: "astra",  name: "Astra 1.1",  tier: "ultra",    tierLabel: "Ultra",    apiLabel: "DeepSeek / OrcaRouter" }
   };
-  const V8_TIER_RANK = { standart: 0, max: 1, ultra: 2 };
+  const V8_TIER_RANK = { standart: 0, pro: 1, max: 2, ultra: 3 };
 
   const OLD_MODELS = ["auto v1", "viero dev", "dev v1", "viero chat", "viero image", "viero video", "office v1", "social v1"];
 
@@ -13370,11 +13432,13 @@ TELEGRAM_BOT_TOKEN=
     } catch (_) {}
     if (plan === "ultra") return "ultra";
     if (plan === "plus" || plan === "max") return "max";
+    if (plan === "pro") return "pro";
     if (plan === "standart" || plan === "standard") return "standart";
     const badge = document.getElementById("plan-expiry-badge");
     const bt = norm(badge && badge.textContent);
     if (bt.includes("ultra")) return "ultra";
     if (bt.includes("max") || bt.includes("plus")) return "max";
+    if (bt.includes("pro")) return "pro";
     return "standart";
   }
 
@@ -13385,8 +13449,9 @@ TELEGRAM_BOT_TOKEN=
     try { savedId = norm(localStorage.getItem("viero_selected_model") || ""); } catch (_) {}
     const saved = Object.values(V8_MODELS).find(m => m.id === savedId);
     if (saved && (V8_TIER_RANK[saved.tier] ?? 99) <= maxRank) return saved;
-    if (tier === "ultra") return V8_MODELS.helium;
-    if (tier === "max") return V8_MODELS.vortex;
+    if (tier === "ultra") return V8_MODELS.astra;
+    if (tier === "max") return V8_MODELS.helium;
+    if (tier === "pro") return V8_MODELS.vortex;
     return V8_MODELS.neon;
   }
 
@@ -13424,7 +13489,7 @@ TELEGRAM_BOT_TOKEN=
     document.querySelectorAll("select").forEach(sel => {
       const id = sel.id || "";
       const isModelSelect = id === "setting-default-model" || id === "calc-model" ||
-        Array.from(sel.options).some(o => /auto v1|dev v1|vortex|neon|helium/i.test(o.textContent || ""));
+        Array.from(sel.options).some(o => /auto v1|dev v1|vortex|neon|helium|astra/i.test(o.textContent || ""));
       if (!isModelSelect) return;
 
       sel.querySelectorAll("option").forEach(opt => {
@@ -13486,7 +13551,7 @@ TELEGRAM_BOT_TOKEN=
 
     if (container && !container.querySelector(".v81-models-injected")) {
       const wrap = document.createElement("div");
-      wrap.className = "v81-models-injected grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full";
+      wrap.className = "v81-models-injected grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 w-full";
       const activeModel = getSelectedModel();
       const maxRank = V8_TIER_RANK[getCurrentTier()] ?? 0;
       Object.values(V8_MODELS).forEach(m => {
@@ -13804,7 +13869,7 @@ function isVieroFigmaPrompt(prompt) {
 function isVieroMaxOrUltra(model) {
   const tier = String(model?.tier || "").toLowerCase();
   const name = String(model?.name || "").toLowerCase();
-  return tier === "max" || tier === "ultra" || name.includes("vortex") || name.includes("helium");
+  return tier === "max" || tier === "ultra" || name.includes("helium") || name.includes("astra");
 }
 
 function extractVieroHtmlCode(text) {
@@ -14014,7 +14079,7 @@ function bindChatCapture() {
       const wantsFigma = isVieroFigmaPrompt(prompt);
 
       if (wantsFigma && !isVieroMaxOrUltra(model)) {
-        latestText = "Figma Dizayn → Kod funksiyasi faqat Max (Vortex 1.1) va Ultra (Helium 1.1) tariflarida ishlaydi.";
+        latestText = "Figma Dizayn → Kod funksiyasi faqat Max (Helium 1.1) va Ultra (Astra 1.1) tariflarida ishlaydi.";
         if (aiBubbleObj) { aiBubbleObj.text = latestText; saveVieroChatState(activeChat, prompt); }
         await typeVieroAnswer(body, latestText, box);
         bar.style.opacity = "1";
@@ -14096,7 +14161,7 @@ function bindChatCapture() {
   function cleanOldText() {
     document.querySelectorAll("div, span, p, button").forEach(el => {
       if (el.children.length === 0 && /\[Auto v1 → Viero Dev\]|lokal bilimlar bazasidan javob|Men Dev v1 mahalliy AI modeliman/i.test(el.textContent || "")) {
-        el.textContent = "[Neon 1.1 / Vortex 1.1 / Helium 1.1] Jonli model bilan qayta so'rang.";
+        el.textContent = "[Neon 1.1 / Vortex 1.1 / Helium 1.1 / Astra 1.1] Jonli model bilan qayta so'rang.";
       }
     });
   }

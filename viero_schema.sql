@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS chats (
 
 CREATE TABLE IF NOT EXISTS billing_settings (
   id SERIAL PRIMARY KEY,
+  pro_price VARCHAR(120) DEFAULT 'Narxi keyinroq belgilanadi',
   plus_price VARCHAR(120) DEFAULT 'Narxi keyinroq belgilanadi',
   ultra_price VARCHAR(120) DEFAULT 'Narxi keyinroq belgilanadi',
   card_number VARCHAR(160) DEFAULT '8600 0000 0000 0000 (Ism Familiya)',
