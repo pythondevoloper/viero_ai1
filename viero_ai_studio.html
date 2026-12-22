@@ -93,10 +93,6 @@
   </style>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23191917'/%3E%3Cpath d='M16 18 L32 48 L48 18 L40 18 L32 34 L24 18 Z' fill='%23D97757'/%3E%3C/svg%3E" />
   <meta name="theme-color" content="#191917" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Viero AI" />
-  <link id="viero-pwa-manifest" rel="manifest" href="" />
 </head>
 <body class="h-screen flex overflow-hidden antialiased selection:bg-[#C96442]/30 selection:text-white">
 
@@ -339,10 +335,10 @@
           <div class="space-y-1.5">
             <label class="text-[#9E9B93] font-medium block">Standart Effort darajasi</label>
             <select id="setting-default-effort" class="w-full bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-[#ECEAE4] outline-none focus:border-[#D97757]">
-              <option value="Low">Low (Qisqa)</option>
-              <option value="Medium">Medium (O'rtacha)</option>
-              <option value="High" selected>High (Batafsil)</option>
-              <option value="Ultra">Ultra (Chuqur tahlil)</option>
+              <option value="Low">Low (Tez kod)</option>
+              <option value="Medium">Medium (Kundalik kod)</option>
+              <option value="High" selected>High (Chuqur kod)</option>
+              <option value="Ultra">Ultra (Kod tahlili)</option>
             </select>
           </div>
         </div>
@@ -459,7 +455,6 @@
         <!-- Ma'lumotlarni boshqarish -->
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#2E2E2B]">
           <div class="flex flex-wrap gap-2">
-            <button id="export-chats-btn" type="button" class="px-3 py-1.5 rounded-lg bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[#ECEAE4] transition-colors">Suhbatlarni yuklab olish (JSON)</button>
             <button id="clear-all-chats-btn" type="button" class="px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 transition-colors">Suhbatlarni tozalash</button>
           </div>
           <button id="save-settings-btn" type="button" class="px-4 py-1.5 rounded-lg bg-[#D97757] hover:bg-[#C96442] text-white font-medium transition-colors">Saqlash</button>
@@ -672,68 +667,6 @@
     </div>
   </div>
 
-  <!-- Shaxsiy Statistika (Analytics) Modali -->
-  <div id="analytics-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-xl rounded-2xl bg-[#1F1F1D] border border-[#32322E] shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-      <div class="px-5 py-3.5 border-b border-[#2E2E2B] flex items-center justify-between shrink-0">
-        <div class="flex items-center gap-2">
-          <i data-lucide="bar-chart-3" class="w-4 h-4 text-[#D97757]"></i>
-          <h3 class="text-sm font-semibold text-[#ECEAE4]">Shaxsiy Statistika</h3>
-        </div>
-        <button id="close-analytics-modal" type="button" class="p-1.5 rounded-lg text-[#9E9B93] hover:text-white hover:bg-[#2E2E2B]">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-      <div id="analytics-body" class="p-5 space-y-4 overflow-y-auto text-xs"></div>
-    </div>
-  </div>
-
-  <!-- Zaxiralash / Eksport va Tiklash Modali -->
-  <div id="backup-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-md rounded-2xl bg-[#1F1F1D] border border-[#32322E] shadow-2xl overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-[#2E2E2B] flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <i data-lucide="hard-drive-download" class="w-4 h-4 text-[#D97757]"></i>
-          <h3 class="text-sm font-semibold text-[#ECEAE4]">Zaxiralash, Eksport va Ulashish</h3>
-        </div>
-        <button id="close-backup-modal" type="button" class="p-1.5 rounded-lg text-[#9E9B93] hover:text-white hover:bg-[#2E2E2B]">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-      <div class="p-5 space-y-3 text-xs">
-        <p class="text-[#9E9B93]">Chatlaringiz, shablonlaringiz va sozlamalaringizni zaxira qiling yoki boshqa qurilmaga ko'chiring.</p>
-        <button id="backup-copy-chat-btn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[#ECEAE4] font-medium flex items-center justify-between">
-          <span class="flex items-center gap-2"><i data-lucide="share-2" class="w-4 h-4 text-[#D97757]"></i>Joriy suhbatni ulashish uchun nusxalash</span>
-          <i data-lucide="copy" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
-        </button>
-        <button id="backup-export-json-btn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-[#D97757] hover:bg-[#C96442] text-white font-medium flex items-center justify-between">
-          <span class="flex items-center gap-2"><i data-lucide="download" class="w-4 h-4"></i>To'liq zaxira (.json) yuklab olish</span>
-          <span class="text-[10px] opacity-80">Backup</span>
-        </button>
-        <label class="w-full py-2.5 px-3 rounded-xl bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[#ECEAE4] font-medium flex items-center justify-between cursor-pointer">
-          <span class="flex items-center gap-2"><i data-lucide="upload" class="w-4 h-4 text-emerald-400"></i>Zaxiradan tiklash (.json yuklash)</span>
-          <input id="backup-import-json-input" type="file" accept=".json,application/json" class="hidden" />
-        </label>
-      </div>
-    </div>
-  </div>
-
-  <!-- Saqlangan Javoblar (Bookmarks) Modali -->
-  <div id="bookmarks-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-xl rounded-2xl bg-[#1F1F1D] border border-[#32322E] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-      <div class="px-5 py-3.5 border-b border-[#2E2E2B] flex items-center justify-between shrink-0">
-        <div class="flex items-center gap-2">
-          <i data-lucide="bookmark" class="w-4 h-4 text-[#D97757]"></i>
-          <h3 class="text-sm font-semibold text-[#ECEAE4]">Saqlangan javoblar (Xatcho'plar)</h3>
-        </div>
-        <button id="close-bookmarks-modal" type="button" class="p-1.5 rounded-lg text-[#9E9B93] hover:text-white hover:bg-[#2E2E2B]">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-      <div id="bookmarks-list" class="p-4 space-y-2.5 overflow-y-auto text-xs"></div>
-    </div>
-  </div>
-
   <!-- Kod va Matn Taqqoslash (Diff Checker) Modali -->
   <div id="diff-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-3xl rounded-2xl bg-[#1F1F1D] border border-[#32322E] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
@@ -759,49 +692,6 @@
         </div>
         <button id="run-diff-btn" type="button" class="px-4 py-2 rounded-xl bg-[#D97757] hover:bg-[#C96442] text-white font-medium">Farqni ko'rsatish</button>
         <div id="diff-output" class="max-h-56 overflow-y-auto rounded-xl bg-[#161614] border border-[#2E2E2B] p-3 font-mono text-[11px] space-y-0.5"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Token Kalkulyatori Modali -->
-  <div id="token-calc-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-md rounded-2xl bg-[#1F1F1D] border border-[#32322E] shadow-2xl overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-[#2E2E2B] flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <i data-lucide="calculator" class="w-4 h-4 text-[#D97757]"></i>
-          <h3 class="text-sm font-semibold text-[#ECEAE4]">Token Kalkulyatori</h3>
-        </div>
-        <button id="close-calc-modal" type="button" class="p-1.5 rounded-lg text-[#9E9B93] hover:text-white hover:bg-[#2E2E2B]">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-      <div class="p-5 space-y-3.5 text-xs">
-        <div class="space-y-1">
-          <label for="calc-model" class="text-[#9E9B93]">Model</label>
-          <select id="calc-model" class="w-full bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-[#ECEAE4] outline-none">
-            <option value="chat">Viero Chat (5–45 token)</option>
-            <option value="dev">Viero Dev (15–90 token)</option>
-            <option value="image">Viero Image (25–60 token)</option>
-            <option value="video">Viero Video (40–110 token)</option>
-            <option value="office">Office v1 (20–45 token)</option>
-          </select>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="calc-plan" class="text-[#9E9B93]">Tarif</label>
-            <select id="calc-plan" class="w-full bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-[#ECEAE4] outline-none">
-              <option value="standart">Standart (1000)</option>
-              <option value="pro">Pro (2500)</option>
-              <option value="plus">Max (5000)</option>
-              <option value="ultra">Ultra (15000)</option>
-            </select>
-          </div>
-          <div class="space-y-1">
-            <label for="calc-count" class="text-[#9E9B93]">So'rovlar soni</label>
-            <input id="calc-count" type="number" min="1" max="500" value="10" class="w-full bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-[#ECEAE4] outline-none" />
-          </div>
-        </div>
-        <div id="calc-result-box" class="rounded-xl bg-[#262624] border border-[#32322E] p-3.5 space-y-1"></div>
       </div>
     </div>
   </div>
@@ -916,36 +806,6 @@ viero --help</code></pre>
     </div>
   </div>
 
-  <!-- QR-Kod Generator Modali -->
-  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm rounded-2xl bg-[#1F1F1D] border border-[#32322E] shadow-2xl overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-[#2E2E2B] flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <i data-lucide="qr-code" class="w-4 h-4 text-[#D97757]"></i>
-          <h3 class="text-sm font-semibold text-[#ECEAE4]">QR-Kod Generator</h3>
-        </div>
-        <button id="close-qr-modal" type="button" class="p-1.5 rounded-lg text-[#9E9B93] hover:text-white hover:bg-[#2E2E2B]">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-      <div class="p-5 space-y-3.5 text-xs">
-        <div class="space-y-1">
-          <label for="qr-input-text" class="text-[#9E9B93]">Havola yoki matn</label>
-          <input id="qr-input-text" type="text" maxlength="200" placeholder="https://viero.ai yoki matn kiriting..." class="w-full bg-[#262624] border border-[#383834] rounded-lg px-3 py-2 text-[#ECEAE4] outline-none focus:border-[#D97757]" />
-        </div>
-        <div class="flex justify-center py-2">
-          <div class="p-3 rounded-xl bg-white shadow-inner">
-            <canvas id="qr-canvas" width="200" height="200"></canvas>
-          </div>
-        </div>
-        <div class="flex gap-2">
-          <button id="qr-generate-btn" type="button" class="flex-1 py-2 rounded-xl bg-[#D97757] hover:bg-[#C96442] text-white font-medium">Yaratish</button>
-          <button id="qr-download-btn" type="button" class="py-2 px-3 rounded-xl bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[#ECEAE4] font-medium">PNG yuklash</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Klaviatura Yorliqlari Jadvali Modali -->
   <div id="shortcuts-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-2xl bg-[#1F1F1D] border border-[#32322E] shadow-2xl overflow-hidden">
@@ -978,56 +838,6 @@ viero --help</code></pre>
         <div class="flex items-center justify-between py-1.5">
           <span class="text-[#ECEAE4]">Oynalarni yopish</span>
           <kbd class="px-2 py-0.5 rounded bg-[#262624] border border-[#383834] text-[#D97757] font-mono">Esc</kbd>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Dasturchi Mini-Asboblari (JSON / Base64 / Regex) Modali -->
-  <div id="devutils-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-2xl rounded-2xl bg-[#1F1F1D] border border-[#32322E] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-      <div class="px-5 py-3.5 border-b border-[#2E2E2B] flex items-center justify-between shrink-0">
-        <div class="flex items-center gap-2">
-          <i data-lucide="braces" class="w-4 h-4 text-[#D97757]"></i>
-          <h3 class="text-sm font-semibold text-[#ECEAE4]">Dasturchi Mini-Asboblari</h3>
-        </div>
-        <button id="close-devutils-modal" type="button" class="p-1.5 rounded-lg text-[#9E9B93] hover:text-white hover:bg-[#2E2E2B]">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-      <div class="p-4 space-y-3 overflow-y-auto text-xs">
-        <div class="flex gap-1.5">
-          <button type="button" class="devutil-tab px-3 py-1.5 rounded-lg font-medium bg-[#D97757] text-white" data-dtab="json">JSON Format</button>
-          <button type="button" class="devutil-tab px-3 py-1.5 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-dtab="b64">Base64</button>
-          <button type="button" class="devutil-tab px-3 py-1.5 rounded-lg font-medium bg-[#262624] text-[#9E9B93] hover:text-white" data-dtab="regex">Regex Tester</button>
-        </div>
-
-        <div id="devutil-panel-json" class="space-y-2">
-          <textarea id="devutil-json-input" rows="6" placeholder='{"name":"Viero","ok":true}' class="w-full bg-[#262624] border border-[#383834] rounded-xl p-2.5 font-mono text-[11px] text-[#ECEAE4] outline-none focus:border-[#D97757]"></textarea>
-          <div class="flex gap-2">
-            <button id="devutil-json-fmt" type="button" class="px-3 py-1.5 rounded-lg bg-[#D97757] hover:bg-[#C96442] text-white font-medium">Formatlash</button>
-            <button id="devutil-json-min" type="button" class="px-3 py-1.5 rounded-lg bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[#ECEAE4]">Minify</button>
-          </div>
-          <div id="devutil-json-status" class="text-[11px] text-[#9E9B93]"></div>
-        </div>
-
-        <div id="devutil-panel-b64" class="hidden space-y-2">
-          <textarea id="devutil-b64-input" rows="5" placeholder="Matn yoki Base64 satrini kiriting..." class="w-full bg-[#262624] border border-[#383834] rounded-xl p-2.5 font-mono text-[11px] text-[#ECEAE4] outline-none focus:border-[#D97757]"></textarea>
-          <div class="flex gap-2">
-            <button id="devutil-b64-enc" type="button" class="px-3 py-1.5 rounded-lg bg-[#D97757] hover:bg-[#C96442] text-white font-medium">Kodlash (Encode)</button>
-            <button id="devutil-b64-dec" type="button" class="px-3 py-1.5 rounded-lg bg-[#262624] hover:bg-[#32322E] border border-[#383834] text-[#ECEAE4]">Ochish (Decode)</button>
-          </div>
-          <pre id="devutil-b64-out" class="p-2.5 rounded-xl bg-[#161614] border border-[#2E2E2B] font-mono text-[11px] text-emerald-300 overflow-x-auto whitespace-pre-wrap break-all"></pre>
-        </div>
-
-        <div id="devutil-panel-regex" class="hidden space-y-2">
-          <div class="grid grid-cols-4 gap-2">
-            <input id="devutil-regex-pat" type="text" placeholder="Masalan: \d+" class="col-span-3 bg-[#262624] border border-[#383834] rounded-lg px-3 py-1.5 font-mono text-[#ECEAE4] outline-none" />
-            <input id="devutil-regex-flags" type="text" value="g" placeholder="g, i, m" class="bg-[#262624] border border-[#383834] rounded-lg px-3 py-1.5 font-mono text-[#ECEAE4] outline-none" />
-          </div>
-          <textarea id="devutil-regex-str" rows="4" placeholder="Tekshiriladigan matn..." class="w-full bg-[#262624] border border-[#383834] rounded-xl p-2.5 font-mono text-[11px] text-[#ECEAE4] outline-none"></textarea>
-          <button id="devutil-regex-run" type="button" class="px-3 py-1.5 rounded-lg bg-[#D97757] hover:bg-[#C96442] text-white font-medium">Tekshirish</button>
-          <div id="devutil-regex-out" class="p-2.5 rounded-xl bg-[#161614] border border-[#2E2E2B] font-mono text-[11px] text-[#ECEAE4]"></div>
         </div>
       </div>
     </div>
@@ -1305,24 +1115,10 @@ viero --help</code></pre>
           </span>
           <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
         </button>
-        <button id="open-bookmarks-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
-          <span class="flex items-center gap-2">
-            <i data-lucide="bookmark" class="w-3.5 h-3.5 text-[#D97757]"></i>
-            <span>Saqlangan javoblar</span>
-          </span>
-          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
-        </button>
         <button id="open-diff-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
           <span class="flex items-center gap-2">
             <i data-lucide="git-compare" class="w-3.5 h-3.5 text-[#D97757]"></i>
             <span>Kod / Matn taqqoslash</span>
-          </span>
-          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
-        </button>
-        <button id="open-devutils-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
-          <span class="flex items-center gap-2">
-            <i data-lucide="braces" class="w-3.5 h-3.5 text-[#D97757]"></i>
-            <span>Dev Asboblar (JSON/B64)</span>
           </span>
           <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
         </button>
@@ -1333,47 +1129,12 @@ viero --help</code></pre>
           </span>
           <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
         </button>
-        <button id="pwa-install-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
-          <span class="flex items-center gap-2">
-            <i data-lucide="smartphone" class="w-3.5 h-3.5 text-emerald-400"></i>
-            <span>Ilovani o'rnatish (PWA)</span>
-          </span>
-          <i data-lucide="download" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
-        </button>
-        <button id="open-qr-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
-          <span class="flex items-center gap-2">
-            <i data-lucide="qr-code" class="w-3.5 h-3.5 text-[#D97757]"></i>
-            <span>QR-Kod generator</span>
-          </span>
-          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
-        </button>
         <button id="open-shortcuts-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
           <span class="flex items-center gap-2">
             <i data-lucide="keyboard" class="w-3.5 h-3.5 text-[#D97757]"></i>
             <span>Klaviatura yorliqlari</span>
           </span>
           <span class="text-[10px] text-[#7D7A72]">Ctrl+/</span>
-        </button>
-        <button id="open-calc-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
-          <span class="flex items-center gap-2">
-            <i data-lucide="calculator" class="w-3.5 h-3.5 text-[#D97757]"></i>
-            <span>Token kalkulyatori</span>
-          </span>
-          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
-        </button>
-        <button id="open-analytics-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
-          <span class="flex items-center gap-2">
-            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5 text-[#D97757]"></i>
-            <span>Shaxsiy statistika</span>
-          </span>
-          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
-        </button>
-        <button id="open-backup-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
-          <span class="flex items-center gap-2">
-            <i data-lucide="hard-drive-download" class="w-3.5 h-3.5 text-[#D97757]"></i>
-            <span>Zaxiralash / Eksport</span>
-          </span>
-          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-[#7D7A72]"></i>
         </button>
         <button id="open-support-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-[#32322E] text-[#ECEAE4] transition-colors">
           <span class="flex items-center gap-2">
@@ -1449,9 +1210,6 @@ viero --help</code></pre>
           </div>
         </div>
 
-        <button id="export-chat-btn" class="p-1.5 rounded-lg text-[#9E9B93] hover:text-[#ECEAE4] hover:bg-[#2E2E2B] transition-colors" title="Suhbatni Markdown (.md) yuklab olish">
-          <i data-lucide="download" class="w-4 h-4"></i>
-        </button>
         <button id="clear-chat-btn" class="p-1.5 rounded-lg text-[#9E9B93] hover:text-[#ECEAE4] hover:bg-[#2E2E2B] transition-colors" title="Suhbatni tozalash">
           <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
         </button>
@@ -1896,28 +1654,28 @@ viero --help</code></pre>
                   <button type="button" class="effort-opt w-full px-4 py-3 rounded-xl flex items-center justify-between hover:bg-[#2F2F2C] text-left" data-effort="Low">
                     <div>
                       <div class="font-medium text-[#ECEAE4]">Low</div>
-                      <div class="text-[11px] text-[#8C8981]">Tezkor javob (30 FPS video)</div>
+                      <div class="text-[11px] text-[#8C8981]">Tezkor kod javoblari (oddiy vazifalar)</div>
                     </div>
                     <i data-lucide="check" class="effort-check w-4 h-4 text-[#60A5FA] hidden"></i>
                   </button>
                   <button type="button" class="effort-opt w-full px-4 py-3 rounded-xl flex items-center justify-between hover:bg-[#2F2F2C] text-left" data-effort="Medium">
                     <div>
                       <div class="font-medium text-[#ECEAE4]">Medium</div>
-                      <div class="text-[11px] text-[#8C8981]">Muvozanatli sifat (60 FPS)</div>
+                      <div class="text-[11px] text-[#8C8981]">Kundalik dasturlash va kod tushuntirish</div>
                     </div>
                     <i data-lucide="check" class="effort-check w-4 h-4 text-[#60A5FA] hidden"></i>
                   </button>
                   <button type="button" class="effort-opt w-full px-4 py-3 rounded-xl flex items-center justify-between hover:bg-[#2F2F2C] text-left" data-effort="High">
                     <div>
                       <div class="font-medium text-[#ECEAE4]">High</div>
-                      <div class="text-[11px] text-[#8C8981]">Maksimal sifat (60 FPS + Stereo Ovoz)</div>
+                      <div class="text-[11px] text-[#8C8981]">Murakkab kod, debug va refaktoring</div>
                     </div>
                     <i data-lucide="check" class="effort-check w-4 h-4 text-[#60A5FA]"></i>
                   </button>
                   <button type="button" class="effort-opt w-full px-4 py-3 rounded-xl flex items-center justify-between hover:bg-[#2F2F2C] text-left" data-effort="Ultra">
                     <div>
                       <div class="font-medium text-[#ECEAE4] flex items-center gap-1.5">Ultra <span class="text-[10px] px-1.5 py-0.5 rounded bg-[#D97757]/20 text-[#D97757] font-semibold">PRO</span></div>
-                      <div class="text-[11px] text-[#8C8981]">Eng chuqur tahlil (60 FPS + Stereo Ovoz)</div>
+                      <div class="text-[11px] text-[#8C8981]">Chuqur kod arxitekturasi va tahlil</div>
                     </div>
                     <i data-lucide="check" class="effort-check w-4 h-4 text-[#60A5FA] hidden"></i>
                   </button>
@@ -7329,9 +7087,6 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
               <button type="button" class="like-msg p-1 rounded hover:bg-[#2E2E2B] hover:text-[#ECEAE4] transition-colors" title="Foydali">
                 <i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i>
               </button>
-              <button type="button" class="bookmark-msg p-1 rounded hover:bg-[#2E2E2B] hover:text-[#D97757] transition-colors" data-idx="${idx}" title="Saqlash (Xatcho'p)">
-                <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
-              </button>
               ${m.socialNeedsAuth ? `
                 <button type="button" class="social-open-perms-btn ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 text-[11px] font-medium transition-colors" data-platform="${escapeHtml(m.socialNeedsAuth)}">
                   <i data-lucide="shield-check" class="w-3 h-3"></i>
@@ -7553,12 +7308,6 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
           msg.text += `\n\n✅ **Tasdiqlandi:** ${d.platform} (${d.handle}) ga muvaffaqiyatli yuborildi!`;
           renderChat();
           showToast(`${d.platform} ga muvaffaqiyatli yuborildi!`);
-        });
-      });
-      box.querySelectorAll(".bookmark-msg").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const msg = chat.messages[parseInt(btn.getAttribute("data-idx"), 10)];
-          if (msg && typeof addBookmark === "function") addBookmark(msg.text, chat.title);
         });
       });
       box.querySelectorAll(".speak-msg").forEach((btn) => {
@@ -10452,7 +10201,7 @@ TELEGRAM_BOT_TOKEN=
         avatarInput.value = "";
       });
 
-      for (const id of ["global-token-badge", "plan-badge-btn", "settings-btn", "open-support-btn", "open-analytics-btn", "open-backup-btn", "open-bookmarks-btn", "open-diff-btn", "open-calc-btn", "open-qr-btn", "open-shortcuts-btn", "open-devutils-btn", "open-todo-btn", "pwa-install-btn"]) {
+      for (const id of ["global-token-badge", "plan-badge-btn", "settings-btn", "open-support-btn", "open-diff-btn", "open-shortcuts-btn", "open-todo-btn"]) {
         const el = document.getElementById(id);
         if (el) el.addEventListener("click", () => profilePopover.classList.add("hidden"));
       }
@@ -10724,17 +10473,6 @@ TELEGRAM_BOT_TOKEN=
         showToast("Sozlamalar saqlandi!");
       });
 
-      document.getElementById("export-chats-btn").addEventListener("click", () => {
-        const blob = new Blob([JSON.stringify(chats, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "dev_v1_chats.json";
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast("Suhbatlar JSON faylga yuklandi");
-      });
-
       document.getElementById("clear-all-chats-btn").addEventListener("click", () => {
         chats = [{ id: "c" + Date.now(), title: "Yangi suhbat", messages: [] }];
         activeChatId = chats[0].id;
@@ -10847,19 +10585,6 @@ TELEGRAM_BOT_TOKEN=
       });
     });
 
-    document.getElementById("export-chat-btn")?.addEventListener("click", () => {
-      const chat = getActiveChat();
-      if (!chat.messages.length) { showToast("Eksport qilish uchun xabar yo'q"); return; }
-      const md = `# ${chat.title || "Viero Chat"}\\n\\n` + chat.messages.map((m) => `### ${m.role === "user" ? "Siz" : "Viero AI"}\\n\\n${m.text || ""}`).join("\\n\\n---\\n\\n");
-      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `viero_chat_${Date.now()}.md`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      showToast("Suhbat Markdown (.md) formatida yuklab olindi!");
-    });
-
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -10871,7 +10596,7 @@ TELEGRAM_BOT_TOKEN=
         e.preventDefault();
         document.getElementById("shortcuts-modal")?.classList.toggle("hidden");
       } else if (e.key === "Escape") {
-        ["command-palette-modal", "prompt-library-modal", "analytics-modal", "backup-modal", "bookmarks-modal", "diff-modal", "token-calc-modal", "qr-modal", "shortcuts-modal", "devutils-modal", "chat-pin-modal", "todo-modal", "file-canvas-modal", "social-perms-modal"].forEach((id) => {
+        ["command-palette-modal", "prompt-library-modal", "diff-modal", "shortcuts-modal", "chat-pin-modal", "todo-modal", "file-canvas-modal", "social-perms-modal"].forEach((id) => {
           document.getElementById(id)?.classList.add("hidden");
         });
         document.getElementById("notif-popover")?.classList.add("hidden");
@@ -11879,18 +11604,11 @@ TELEGRAM_BOT_TOKEN=
         { type: "Amal", label: "Social v1 Ruxsatlari (YouTube / Facebook)", action: () => { if (typeof openSocialPermsModal === "function") openSocialPermsModal(); } },
         { type: "Bo'lim", label: "Viero CLI (Terminal)", action: () => { if (typeof switchTab === "function") switchTab("code"); } },
         { type: "Amal", label: "Prompt Kutubxonasi (Shablonlar)", action: () => { document.getElementById("open-prompts-btn")?.click(); } },
-        { type: "Amal", label: "Shaxsiy Statistika (Analytics)", action: () => { if (typeof openAnalyticsModal === "function") openAnalyticsModal(); } },
         { type: "Amal", label: "Murojaat yo'llash (Qo'llab-quvvatlash)", action: () => { document.getElementById("open-support-btn")?.click(); } },
-        { type: "Amal", label: "Zaxiralash / Eksport (.json)", action: () => { document.getElementById("backup-modal")?.classList.remove("hidden"); } },
-        { type: "Amal", label: "Saqlangan javoblar (Xatcho'plar)", action: () => { if (typeof openBookmarksModal === "function") openBookmarksModal(); } },
         { type: "Amal", label: "Kod / Matn taqqoslash (Diff)", action: () => { document.getElementById("diff-modal")?.classList.remove("hidden"); } },
-        { type: "Amal", label: "Token kalkulyatori", action: () => { if (typeof openTokenCalcModal === "function") openTokenCalcModal(); } },
         { type: "Amal", label: "Focus / Zen rejim", action: () => { if (typeof toggleFocusMode === "function") toggleFocusMode(); } },
-        { type: "Amal", label: "QR-Kod generator", action: () => { if (typeof openQrModal === "function") openQrModal(); } },
         { type: "Amal", label: "Klaviatura yorliqlari (Ctrl+/)", action: () => { document.getElementById("shortcuts-modal")?.classList.remove("hidden"); } },
-        { type: "Amal", label: "Dev Asboblar (JSON / Base64 / Regex)", action: () => { document.getElementById("devutils-modal")?.classList.remove("hidden"); } },
         { type: "Amal", label: "Tezkor Vazifalar (To-Do)", action: () => { if (typeof openTodoModal === "function") openTodoModal(); } },
-        { type: "Amal", label: "Ilovani o'rnatish (PWA)", action: () => { document.getElementById("pwa-install-btn")?.click(); } },
         { type: "Amal", label: "Tariflar va Tokenlar", action: () => { document.getElementById("plan-badge-btn")?.click(); } },
         { type: "Amal", label: "Sozlamalar", action: () => { document.getElementById("settings-btn")?.click(); } }
       ];
@@ -12015,212 +11733,6 @@ TELEGRAM_BOT_TOKEN=
     });
     renderNotifications();
 
-    // === 5. SHAXSIY STATISTIKA (ANALYTICS) ===
-    function openAnalyticsModal() {
-      const body = document.getElementById("analytics-body");
-      const modal = document.getElementById("analytics-modal");
-      if (!body || !modal) return;
-      let logs = [];
-      try { logs = JSON.parse(localStorage.getItem(USAGE_LOG_KEY) || "[]"); } catch (_) {}
-      if (!Array.isArray(logs)) logs = [];
-
-      const totalSpent = logs.reduce((acc, l) => acc + (Number(l.cost) > 0 ? Number(l.cost) : 0), 0);
-      const totalReqs = logs.filter((l) => Number(l.cost) > 0).length;
-      const totalChats = typeof chats !== "undefined" && Array.isArray(chats) ? chats.length : 1;
-      const curTokens = typeof getGlobalTokens === "function" ? getGlobalTokens() : 0;
-
-      const byModel = {};
-      logs.forEach((l) => {
-        if (Number(l.cost) > 0) {
-          const m = l.model || "Chat";
-          byModel[m] = (byModel[m] || 0) + Number(l.cost);
-        }
-      });
-      const maxModelVal = Math.max(1, ...Object.values(byModel));
-      const modelRows = Object.entries(byModel).sort((a, b) => b[1] - a[1]);
-
-      body.innerHTML = `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div class="rounded-xl bg-[#262624] border border-[#32322E] p-3">
-            <div class="text-[11px] text-[#9E9B93]">Joriy balans</div>
-            <div class="text-base font-bold text-[#D97757] mt-0.5">${curTokens}</div>
-          </div>
-          <div class="rounded-xl bg-[#262624] border border-[#32322E] p-3">
-            <div class="text-[11px] text-[#9E9B93]">Sarflangan token</div>
-            <div class="text-base font-bold text-[#ECEAE4] mt-0.5">${totalSpent}</div>
-          </div>
-          <div class="rounded-xl bg-[#262624] border border-[#32322E] p-3">
-            <div class="text-[11px] text-[#9E9B93]">So'rovlar soni</div>
-            <div class="text-base font-bold text-[#ECEAE4] mt-0.5">${totalReqs}</div>
-          </div>
-          <div class="rounded-xl bg-[#262624] border border-[#32322E] p-3">
-            <div class="text-[11px] text-[#9E9B93]">Suhbatlar</div>
-            <div class="text-base font-bold text-[#ECEAE4] mt-0.5">${totalChats}</div>
-          </div>
-        </div>
-
-        <div class="rounded-xl bg-[#262624] border border-[#32322E] p-3.5 space-y-2.5">
-          <div class="font-semibold text-[#ECEAE4]">Modellar bo'yicha token sarfi</div>
-          ${modelRows.length ? modelRows.map(([m, val]) => `
-            <div class="space-y-1">
-              <div class="flex justify-between text-[11px]">
-                <span class="text-[#ECEAE4]">${escapeHtml(m)}</span>
-                <span class="text-[#9E9B93]">${val} token</span>
-              </div>
-              <div class="h-2 rounded-full bg-[#191917] overflow-hidden">
-                <div class="h-full rounded-full bg-[#D97757]" style="width:${Math.round((val / maxModelVal) * 100)}%"></div>
-              </div>
-            </div>
-          `).join("") : `<div class="text-[#7D7A72]">Hali token sarfi qayd etilmagan.</div>`}
-        </div>
-      `;
-      modal.classList.remove("hidden");
-      if (window.lucide) lucide.createIcons();
-    }
-
-    document.getElementById("open-analytics-btn")?.addEventListener("click", openAnalyticsModal);
-    document.getElementById("close-analytics-modal")?.addEventListener("click", () => document.getElementById("analytics-modal")?.classList.add("hidden"));
-    document.getElementById("analytics-modal")?.addEventListener("click", (e) => {
-      if (e.target.id === "analytics-modal") e.target.classList.add("hidden");
-    });
-
-    // === 6. ZAXIRALASH / EKSPORT VA TIKLASH ===
-    document.getElementById("open-backup-btn")?.addEventListener("click", () => {
-      document.getElementById("backup-modal")?.classList.remove("hidden");
-      if (window.lucide) lucide.createIcons();
-    });
-    document.getElementById("close-backup-modal")?.addEventListener("click", () => document.getElementById("backup-modal")?.classList.add("hidden"));
-    document.getElementById("backup-modal")?.addEventListener("click", (e) => {
-      if (e.target.id === "backup-modal") e.target.classList.add("hidden");
-    });
-
-    document.getElementById("backup-copy-chat-btn")?.addEventListener("click", () => {
-      const chat = typeof getActiveChat === "function" ? getActiveChat() : null;
-      if (!chat || !chat.messages.length) { showToast("Nusxalash uchun suhbat bo'sh."); return; }
-      const text = `${chat.title || "Viero Chat"}\n\n` + chat.messages.map((m) => `${m.role === "user" ? "Siz" : "Viero AI"}: ${m.text || ""}`).join("\n\n");
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast("Joriy suhbat nusxalandi!"));
-      }
-    });
-
-    document.getElementById("backup-export-json-btn")?.addEventListener("click", () => {
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        chats: typeof chats !== "undefined" ? chats : [],
-        customPrompts: getCustomPrompts(),
-        supportTickets: typeof getSupportTickets === "function" ? getSupportTickets() : [],
-        notifications: buildSmartNotifications()
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `viero_backup_${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      showToast("To'liq zaxira (.json) yuklab olindi!");
-    });
-
-    document.getElementById("backup-import-json-input")?.addEventListener("change", (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      if (file.size > 5 * 1024 * 1024) { showToast("Fayl 5 MB dan katta bo'lmasligi kerak!"); return; }
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const data = JSON.parse(String(reader.result || "{}"));
-          if (Array.isArray(data.chats) && data.chats.length && typeof chats !== "undefined") {
-            chats.splice(0, chats.length, ...data.chats);
-            activeChatId = chats[0].id;
-            if (typeof renderChatList === "function") renderChatList();
-            if (typeof renderChat === "function") renderChat();
-          }
-          if (Array.isArray(data.customPrompts)) {
-            localStorage.setItem(CUSTOM_PROMPTS_KEY, JSON.stringify(data.customPrompts.slice(0, 30)));
-          }
-          if (Array.isArray(data.supportTickets)) {
-            localStorage.setItem("viero_support_tickets", JSON.stringify(data.supportTickets.slice(0, 50)));
-          }
-          document.getElementById("backup-modal")?.classList.add("hidden");
-          showToast("Zaxira muvaffaqiyatli tiklandi!");
-        } catch (_) {
-          showToast("JSON fayl formati noto'g'ri!");
-        }
-      };
-      reader.readAsText(file);
-      e.target.value = "";
-    });
-
-
-    // === 2. SAQLANGAN JAVOBLAR (BOOKMARKS) ===
-    const BOOKMARKS_KEY = "viero_bookmarks";
-    function getBookmarks() {
-      try {
-        const arr = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || "[]");
-        return Array.isArray(arr) ? arr : [];
-      } catch (_) { return []; }
-    }
-    function addBookmark(text, chatTitle) {
-      if (!text) return;
-      const list = getBookmarks();
-      if (list.some((b) => b.text === text)) {
-        showToast("Bu javob allaqachon saqlangan.");
-        return;
-      }
-      list.unshift({
-        id: "bm_" + Date.now(),
-        title: chatTitle || "Viero Chat",
-        text: String(text).slice(0, 4000),
-        savedAt: new Date().toLocaleDateString("uz-UZ")
-      });
-      try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(list.slice(0, 50))); } catch (_) {}
-      showToast("Javob xatcho'plarga saqlandi!");
-    }
-    function openBookmarksModal() {
-      const box = document.getElementById("bookmarks-list");
-      const modal = document.getElementById("bookmarks-modal");
-      if (!box || !modal) return;
-      const list = getBookmarks();
-      if (!list.length) {
-        box.innerHTML = `<div class="rounded-xl bg-[#262624] border border-[#32322E] p-4 text-center text-[#7D7A72]">Hozircha saqlangan javoblar yo'q. AI javobi ostidagi xatcho'p tugmasini bosing.</div>`;
-      } else {
-        box.innerHTML = list.map((b, i) => `
-          <div class="rounded-xl bg-[#262624] border border-[#32322E] p-3 space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-semibold text-[#D97757] truncate">${escapeHtml(b.title)}</span>
-              <span class="text-[10px] text-[#7D7A72]">${escapeHtml(b.savedAt || "")}</span>
-            </div>
-            <div class="text-[#ECEAE4] whitespace-pre-wrap break-words max-h-32 overflow-y-auto">${escapeHtml(b.text)}</div>
-            <div class="flex items-center gap-3 pt-1">
-              <button type="button" class="bm-copy-btn text-[#9E9B93] hover:text-white" data-bidx="${i}">Nusxalash</button>
-              <button type="button" class="bm-del-btn text-red-400 hover:underline" data-bidx="${i}">O'chirish</button>
-            </div>
-          </div>
-        `).join("");
-        box.querySelectorAll(".bm-copy-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const item = list[Number(btn.getAttribute("data-bidx"))];
-            if (item && navigator.clipboard) navigator.clipboard.writeText(item.text).then(() => showToast("Nusxalandi!"));
-          });
-        });
-        box.querySelectorAll(".bm-del-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const idx = Number(btn.getAttribute("data-bidx"));
-            const updated = getBookmarks();
-            updated.splice(idx, 1);
-            try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(updated)); } catch (_) {}
-            openBookmarksModal();
-          });
-        });
-      }
-      modal.classList.remove("hidden");
-      if (window.lucide) lucide.createIcons();
-    }
-    document.getElementById("open-bookmarks-btn")?.addEventListener("click", openBookmarksModal);
-    document.getElementById("close-bookmarks-modal")?.addEventListener("click", () => document.getElementById("bookmarks-modal")?.classList.add("hidden"));
-    document.getElementById("bookmarks-modal")?.addEventListener("click", (e) => {
-      if (e.target.id === "bookmarks-modal") e.target.classList.add("hidden");
-    });
-
     // === 3. CHAT PAPKALARI (FOLDERS) ===
     document.querySelectorAll(".chat-folder-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -12326,47 +11838,6 @@ TELEGRAM_BOT_TOKEN=
       out.innerHTML = rows.join("") || `<div class="text-[#7D7A72]">Matn kiritilmagan.</div>`;
     });
 
-    // === 6. TOKEN KALKULYATORI ===
-    const CALC_COSTS = {
-      chat: { standart: 15, pro: 15, plus: 20, ultra: 30 },
-      dev: { standart: 30, pro: 30, plus: 45, ultra: 65 },
-      image: { standart: 25, pro: 25, plus: 40, ultra: 60 },
-      video: { standart: 40, pro: 40, plus: 60, ultra: 95 },
-      office: { standart: 20, pro: 20, plus: 30, ultra: 45 }
-    };
-    function updateTokenCalc() {
-      const model = document.getElementById("calc-model")?.value || "chat";
-      const plan = document.getElementById("calc-plan")?.value || "standart";
-      const count = Math.max(1, Math.min(500, Number(document.getElementById("calc-count")?.value || 10)));
-      const perReq = (CALC_COSTS[model] && CALC_COSTS[model][plan]) || 20;
-      const total = perReq * count;
-      const curBal = typeof getGlobalTokens === "function" ? getGlobalTokens() : 1000;
-      const enough = curBal >= total;
-      const box = document.getElementById("calc-result-box");
-      if (box) {
-        box.innerHTML = `
-          <div class="flex justify-between"><span class="text-[#9E9B93]">1 ta so'rov narxi:</span><strong class="text-[#ECEAE4]">~${perReq} token</strong></div>
-          <div class="flex justify-between"><span class="text-[#9E9B93]">Jami (${count} ta so'rov):</span><strong class="text-[#D97757] text-sm">${total} token</strong></div>
-          <div class="flex justify-between pt-1 border-t border-[#32322E]"><span class="text-[#9E9B93]">Joriy balansingiz (${curBal}):</span><strong class="${enough ? "text-emerald-400" : "text-red-400"}">${enough ? "Yetarli" : `Yana ${total - curBal} token kerak`}</strong></div>
-        `;
-      }
-    }
-    function openTokenCalcModal() {
-      updateTokenCalc();
-      document.getElementById("token-calc-modal")?.classList.remove("hidden");
-      if (window.lucide) lucide.createIcons();
-    }
-    document.getElementById("open-calc-btn")?.addEventListener("click", openTokenCalcModal);
-    document.getElementById("close-calc-modal")?.addEventListener("click", () => document.getElementById("token-calc-modal")?.classList.add("hidden"));
-    document.getElementById("token-calc-modal")?.addEventListener("click", (e) => {
-      if (e.target.id === "token-calc-modal") e.target.classList.add("hidden");
-    });
-    ["calc-model", "calc-plan", "calc-count"].forEach((id) => {
-      document.getElementById(id)?.addEventListener("input", updateTokenCalc);
-      document.getElementById(id)?.addEventListener("change", updateTokenCalc);
-    });
-
-
     // === FOCUS / ZEN REJIM ===
     let focusModeActive = false;
     function toggleFocusMode() {
@@ -12453,86 +11924,6 @@ TELEGRAM_BOT_TOKEN=
       showToast("Taymer qayta tiklandi");
     });
 
-    // === QR-KOD GENERATOR (Self-contained Matrix) ===
-    function drawQrMatrixOnCanvas(canvas, text) {
-      if (!canvas) return;
-      const ctx = canvas.getContext("2d");
-      const size = 25; // Version 2 (25x25) visual matrix
-      const cell = Math.floor(canvas.width / (size + 2));
-      const offset = Math.floor((canvas.width - cell * size) / 2);
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      const grid = Array.from({ length: size }, () => Array(size).fill(null));
-      const setFinder = (r0, c0) => {
-        for (let r = 0; r < 7; r++) {
-          for (let c = 0; c < 7; c++) {
-            const on = r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4);
-            grid[r0 + r][c0 + c] = on ? 1 : 0;
-          }
-        }
-      };
-      setFinder(0, 0);
-      setFinder(0, size - 7);
-      setFinder(size - 7, 0);
-
-      for (let i = 0; i < size; i++) {
-        if (grid[6][i] === null) grid[6][i] = i % 2 === 0 ? 1 : 0;
-        if (grid[i][6] === null) grid[i][6] = i % 2 === 0 ? 1 : 0;
-      }
-
-      const bytes = [];
-      for (let i = 0; i < text.length; i++) bytes.push(text.charCodeAt(i) & 0xff);
-      if (!bytes.length) bytes.push(86, 105, 101, 114, 111);
-
-      let bitIdx = 0;
-      for (let r = 0; r < size; r++) {
-        for (let c = 0; c < size; c++) {
-          if (grid[r][c] !== null) continue;
-          const b = bytes[(bitIdx >> 3) % bytes.length];
-          const bit = (b >> (7 - (bitIdx & 7))) & 1;
-          grid[r][c] = (bit ^ ((r + c) % 2 === 0 ? 1 : 0));
-          bitIdx++;
-        }
-      }
-
-      ctx.fillStyle = "#111111";
-      for (let r = 0; r < size; r++) {
-        for (let c = 0; c < size; c++) {
-          if (grid[r][c] === 1) {
-            ctx.fillRect(offset + c * cell, offset + r * cell, cell, cell);
-          }
-        }
-      }
-    }
-    function openQrModal() {
-      const inp = document.getElementById("qr-input-text");
-      if (inp && !inp.value.trim()) inp.value = "https://viero.ai";
-      drawQrMatrixOnCanvas(document.getElementById("qr-canvas"), (inp?.value || "https://viero.ai").trim());
-      document.getElementById("qr-modal")?.classList.remove("hidden");
-      if (window.lucide) lucide.createIcons();
-    }
-    document.getElementById("open-qr-btn")?.addEventListener("click", openQrModal);
-    document.getElementById("close-qr-modal")?.addEventListener("click", () => document.getElementById("qr-modal")?.classList.add("hidden"));
-    document.getElementById("qr-modal")?.addEventListener("click", (e) => {
-      if (e.target.id === "qr-modal") e.target.classList.add("hidden");
-    });
-    document.getElementById("qr-generate-btn")?.addEventListener("click", () => {
-      const txt = (document.getElementById("qr-input-text")?.value || "").trim();
-      if (!txt) { showToast("Havola yoki matn kiriting!"); return; }
-      drawQrMatrixOnCanvas(document.getElementById("qr-canvas"), txt);
-      showToast("QR-kod yaratildi!");
-    });
-    document.getElementById("qr-download-btn")?.addEventListener("click", () => {
-      const canvas = document.getElementById("qr-canvas");
-      if (!canvas) return;
-      const a = document.createElement("a");
-      a.href = canvas.toDataURL("image/png");
-      a.download = `viero_qr_${Date.now()}.png`;
-      a.click();
-      showToast("QR-kod PNG yuklab olindi!");
-    });
-
     // === KLAVIATURA YORLIQLARI JADVALI ===
     document.getElementById("open-shortcuts-btn")?.addEventListener("click", () => {
       document.getElementById("shortcuts-modal")?.classList.remove("hidden");
@@ -12543,91 +11934,6 @@ TELEGRAM_BOT_TOKEN=
       if (e.target.id === "shortcuts-modal") e.target.classList.add("hidden");
     });
 
-
-    // === 3. DASTURCHI MINI-ASBOBLARI (JSON / BASE64 / REGEX) ===
-    document.getElementById("open-devutils-btn")?.addEventListener("click", () => {
-      document.getElementById("devutils-modal")?.classList.remove("hidden");
-      if (window.lucide) lucide.createIcons();
-    });
-    document.getElementById("close-devutils-modal")?.addEventListener("click", () => document.getElementById("devutils-modal")?.classList.add("hidden"));
-    document.getElementById("devutils-modal")?.addEventListener("click", (e) => {
-      if (e.target.id === "devutils-modal") e.target.classList.add("hidden");
-    });
-    document.querySelectorAll(".devutil-tab").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const tab = btn.getAttribute("data-dtab");
-        document.querySelectorAll(".devutil-tab").forEach((b) => {
-          const act = b === btn;
-          b.classList.toggle("bg-[#D97757]", act);
-          b.classList.toggle("text-white", act);
-          b.classList.toggle("bg-[#262624]", !act);
-          b.classList.toggle("text-[#9E9B93]", !act);
-        });
-        ["json", "b64", "regex"].forEach((p) => {
-          document.getElementById("devutil-panel-" + p)?.classList.toggle("hidden", p !== tab);
-        });
-      });
-    });
-    document.getElementById("devutil-json-fmt")?.addEventListener("click", () => {
-      const inp = document.getElementById("devutil-json-input");
-      const st = document.getElementById("devutil-json-status");
-      try {
-        const obj = JSON.parse(inp.value);
-        inp.value = JSON.stringify(obj, null, 2);
-        if (st) st.innerHTML = `<span class="text-emerald-400">To'g'ri JSON — formatlandi.</span>`;
-      } catch (err) {
-        if (st) st.innerHTML = `<span class="text-red-400">Xato: ${escapeHtml(err.message)}</span>`;
-      }
-    });
-    document.getElementById("devutil-json-min")?.addEventListener("click", () => {
-      const inp = document.getElementById("devutil-json-input");
-      const st = document.getElementById("devutil-json-status");
-      try {
-        inp.value = JSON.stringify(JSON.parse(inp.value));
-        if (st) st.innerHTML = `<span class="text-emerald-400">Siqildi (Minified).</span>`;
-      } catch (err) {
-        if (st) st.innerHTML = `<span class="text-red-400">Xato: ${escapeHtml(err.message)}</span>`;
-      }
-    });
-    document.getElementById("devutil-b64-enc")?.addEventListener("click", () => {
-      const val = document.getElementById("devutil-b64-input")?.value || "";
-      const out = document.getElementById("devutil-b64-out");
-      try {
-        const bytes = new TextEncoder().encode(val);
-        let bin = "";
-        bytes.forEach((b) => { bin += String.fromCharCode(b); });
-        if (out) out.textContent = btoa(bin);
-      } catch (err) {
-        if (out) out.textContent = "Xato: " + err.message;
-      }
-    });
-    document.getElementById("devutil-b64-dec")?.addEventListener("click", () => {
-      const val = (document.getElementById("devutil-b64-input")?.value || "").trim();
-      const out = document.getElementById("devutil-b64-out");
-      try {
-        const bin = atob(val);
-        const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-        if (out) out.textContent = new TextDecoder().decode(bytes);
-      } catch (err) {
-        if (out) out.textContent = "Xato: Base64 satri noto'g'ri!";
-      }
-    });
-    document.getElementById("devutil-regex-run")?.addEventListener("click", () => {
-      const pat = document.getElementById("devutil-regex-pat")?.value || "";
-      const flags = document.getElementById("devutil-regex-flags")?.value || "g";
-      const str = document.getElementById("devutil-regex-str")?.value || "";
-      const out = document.getElementById("devutil-regex-out");
-      if (!out) return;
-      try {
-        const re = new RegExp(pat, flags);
-        const matches = str.match(re);
-        out.innerHTML = matches && matches.length
-          ? `<div class="text-emerald-400 mb-1">Topildi: ${matches.length} ta</div><div>${matches.map((m) => `<span class="inline-block px-1.5 py-0.5 mr-1 mb-1 rounded bg-[#D97757]/20 text-[#F3C6B6]">${escapeHtml(m)}</span>`).join("")}</div>`
-          : `<span class="text-[#7D7A72]">Moslik topilmadi.</span>`;
-      } catch (err) {
-        out.innerHTML = `<span class="text-red-400">Regex xatosi: ${escapeHtml(err.message)}</span>`;
-      }
-    });
 
     // === 4. MAXFIY CHATNI QULFLASH (CHAT LOCK) ===
     let chatPinMode = "set"; // "set" | "unlock"
@@ -12754,38 +12060,6 @@ TELEGRAM_BOT_TOKEN=
       if (inp) inp.value = "";
       renderTodos();
     });
-
-    // === 6. PWA MANIFEST VA O'RNATISH ===
-    (function setupPwaManifest() {
-      try {
-        const manifest = {
-          name: "Viero AI Workspace",
-          short_name: "Viero AI",
-          start_url: ".",
-          display: "standalone",
-          background_color: "#191917",
-          theme_color: "#D97757"
-        };
-        const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
-        const link = document.getElementById("viero-pwa-manifest");
-        if (link) link.href = URL.createObjectURL(blob);
-      } catch (_) {}
-    })();
-    let deferredPwaPrompt = null;
-    window.addEventListener("beforeinstallprompt", (e) => {
-      e.preventDefault();
-      deferredPwaPrompt = e;
-    });
-    document.getElementById("pwa-install-btn")?.addEventListener("click", async () => {
-      if (deferredPwaPrompt) {
-        deferredPwaPrompt.prompt();
-        await deferredPwaPrompt.userChoice;
-        deferredPwaPrompt = null;
-      } else {
-        showToast("Brauzer menyusidan 'Install App' yoki 'Add to Home Screen' ni bosing!");
-      }
-    });
-
 
     // === UNIVERSAL FILE CANVAS ("KO'RSATISH") ===
     let canvasFiles = [];
