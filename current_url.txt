@@ -1,1 +1,1 @@
-max:https://solution-mall-kate-apparel.trycloudflare.com
+standart:https://workstation-angle-pit-roulette.trycloudflare.com
