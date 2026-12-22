@@ -1,1 +1,1 @@
-standart:https://yes-graphic-scoring-neutral.trycloudflare.com
+max:https://cheese-signal-los-sega.trycloudflare.com
