@@ -1,1 +1,1 @@
-standart:https://pubmed-windsor-university-saskatchewan.trycloudflare.com
+max:https://lectures-assess-post-occupations.trycloudflare.com
