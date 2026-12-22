@@ -8096,6 +8096,8 @@ ${best.steps.join(" ")} Qo'shimcha: ${bestCtx.tip}`;
       const pBar = document.getElementById("plan-token-progress-bar");
       const pTxt = document.getElementById("plan-token-progress-text");
       const expBadge = document.getElementById("plan-expiry-badge");
+      const activePlanLabel = document.getElementById("active-plan-label");
+      if (activePlanLabel) activePlanLabel.textContent = (PLANS[actPlan] && PLANS[actPlan].name) || "Standart";
       if (pBar) pBar.style.width = `${pct}%`;
       if (pTxt) pTxt.textContent = `${curTok.toLocaleString()} / ${maxTok.toLocaleString()} token (${pct}%)`;
       if (expBadge) {
@@ -10338,6 +10340,9 @@ TELEGRAM_BOT_TOKEN=
       const openPlans = () => {
         renderPlansModalState();
         plansModal.classList.remove("hidden");
+        if (typeof syncMeFromServer === "function") {
+          syncMeFromServer({ force: true, silent: true }).catch(() => {});
+        }
       };
       document.getElementById("plan-badge-btn").addEventListener("click", openPlans);
       document.getElementById("global-token-badge").addEventListener("click", openPlans);
