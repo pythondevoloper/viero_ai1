@@ -1,1 +1,1 @@
-standart:https://safe-ppc-approval-scales.trycloudflare.com
+max:https://latest-hardwood-assign-dem.trycloudflare.com
