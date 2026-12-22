@@ -1,1 +1,1 @@
-max:https://database-gpl-bizrate-anywhere.trycloudflare.com
+standart:https://buf-topic-duty-land.trycloudflare.com
