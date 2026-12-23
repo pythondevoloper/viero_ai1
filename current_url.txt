@@ -1,1 +1,1 @@
-ultra:https://persistent-jelsoft-packs-approve.trycloudflare.com
+standart:https://taylor-belt-vendor-currently.trycloudflare.com
