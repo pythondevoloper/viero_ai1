@@ -1,1 +1,1 @@
-standart:https://very-ever-soil-identifier.trycloudflare.com
+standart:https://gallery-sprint-hugo-linked.trycloudflare.com
