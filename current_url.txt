@@ -1,1 +1,1 @@
-standart:https://readings-louisiana-newcastle-athletes.trycloudflare.com
+max:https://tmp-facing-neon-metadata.trycloudflare.com

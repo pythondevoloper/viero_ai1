@@ -1,1 +1,1 @@
-max:https://coming-universe-hunter-exclusion.trycloudflare.com
+max:https://tmp-facing-neon-metadata.trycloudflare.com
