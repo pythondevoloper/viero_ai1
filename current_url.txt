@@ -1,1 +1,1 @@
-standart:https://gains-what-ppm-probe.trycloudflare.com
+max:https://firewall-lunch-ram-pci.trycloudflare.com
